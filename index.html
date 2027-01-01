@@ -2,14 +2,15 @@
 <html lang="pt-BR">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Edital Vivo transforma editais oficiais brasileiros em plano de ação simples, com prazos, requisitos, checklist e fonte.">
-  <meta name="theme-color" content="#0d5c3f">
-  <meta property="og:title" content="Edital Vivo — edital confuso vira plano de ação">
-  <meta property="og:description" content="Prazos, requisitos e checklist em português simples, com trecho-fonte ou lacuna declarada.">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="description" content="Edital Vivo transforma editais oficiais brasileiros em plano de ação simples, com prazos, requisitos, checklist e a frase do edital que sustenta cada resposta.">
+  <meta name="theme-color" content="#0b5d3f">
+  <meta property="og:title" content="Edital Vivo: edital confuso vira plano de ação">
+  <meta property="og:description" content="Prazos, requisitos e checklist em português simples, com a frase do edital que sustenta cada resposta, ou a lacuna declarada.">
   <meta property="og:type" content="website">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230d5c3f'/%3E%3Ctext x='32' y='42' font-family='sans-serif' font-size='26' font-weight='900' fill='%23c9f16f' text-anchor='middle'%3EEV%3C/text%3E%3C/svg%3E">
-  <title>Edital Vivo — edital confuso vira plano de ação</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b5d3f'/%3E%3Ctext x='32' y='42' font-family='sans-serif' font-size='26' font-weight='900' fill='%23d3f36b' text-anchor='middle'%3EEV%3C/text%3E%3C/svg%3E">
+  <title>Edital Vivo: edital confuso vira plano de ação</title>
+  <link rel="preload" href="assets/fonts/bricolage-grotesque.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="assets/styles.css">
 </head>
 <body>
@@ -20,102 +21,161 @@
       <span>Edital Vivo</span>
     </a>
     <nav aria-label="Navegação principal">
-      <a href="#editais">Editais</a>
+      <a href="#analisar">Analisar</a>
+      <a href="#perguntas">Perguntar</a>
+      <a href="#editais">Exemplos</a>
       <a href="#plano">Meu plano</a>
-      <a href="#perguntas">Perguntas</a>
-      <a href="#analisar">Analisar edital</a>
     </nav>
-    <span class="demo-pill" id="apiStatus" role="status">Verificando o serviço…</span>
+    <span class="demo-pill" id="apiStatus" role="status">Verificando…</span>
+    <button class="en-toggle" type="button" data-en-toggle aria-pressed="false" lang="en" aria-label="English hints">EN</button>
   </header>
 
+  <p class="sr-only" id="announcer" role="status" aria-live="polite"></p>
   <main id="conteudo" tabindex="-1">
     <section class="hero" id="top">
       <div class="hero-copy">
-        <p class="eyebrow">Gemini API Hackathon · impacto social</p>
-        <h1>Edital confuso vira <em>plano de ação.</em></h1>
-        <p class="hero-lead">Entenda se você pode participar, quanto custa, quais são os prazos e o que fazer agora — em português simples e sempre com caminho para a fonte oficial.</p>
-        <div class="judge-strip">
-          <p><strong>Teste em 60 segundos:</strong> 1) use o texto de exemplo → 2) analise → 3) clique numa pergunta e confira o trecho-fonte ou a lacuna.</p>
-          <p lang="en"><strong>For judges (60-second test):</strong> 1) load the sample text → 2) analyze it → 3) tap a suggested question and check the source excerpt — or the declared gap when the text has no answer.</p>
-          <button class="button primary" type="button" data-use-example>Usar texto de exemplo e testar agora</button>
-        </div>
+        <h1>Edital confuso vira plano de ação.</h1>
+        <p class="hero-lead">Prazos, custo e requisitos de concurso em português simples. Cada resposta mostra a frase do edital que a sustenta.</p>
         <div class="hero-actions">
-          <a class="button ghost" href="#editais">Ver editais de exemplo</a>
-          <a class="button ghost" href="#analisar">Colar um edital</a>
+          <button class="button primary" type="button" id="heroStart" data-use-example>Testar com um exemplo</button>
+          <a class="button ghost" href="#analisar">Colar meu edital</a>
         </div>
-        <ul class="trust-list" aria-label="Princípios do Edital Vivo">
-          <li>Sem inventar prazo</li>
-          <li>Fonte oficial visível</li>
-          <li>Lacuna marcada como lacuna</li>
-        </ul>
+        <p class="judge-note" lang="en">
+          <strong>Judges:</strong> tap the green button, ask a live question, then check the highlighted source sentence. It takes about a minute. The app is in Portuguese because Brazilian exam candidates use it.
+          <button class="link-button" type="button" data-en-toggle aria-pressed="false">Show English hints</button>
+        </p>
       </div>
-      <aside class="hero-card" aria-hidden="true">
-        <div class="paper paper-back"></div>
-        <div class="paper">
-          <div class="paper-head"><span>EDITAL OFICIAL</span><span>documento longo</span></div>
-          <div class="fake-lines"><i></i><i></i><i></i><i></i><i></i></div>
-          <div class="arrow">↓</div>
-          <div class="mini-plan">
-            <strong>Seu plano em passos claros</strong>
-            <span class="mini-item done">✓ Conferir escolaridade</span>
-            <span class="mini-item done">✓ Separar documentos</span>
-            <span class="mini-item">○ Pagar a taxa no prazo</span>
+      <figure class="proof" aria-labelledby="proofTitle">
+        <figcaption id="proofTitle">Do edital da PC-TO para o seu plano<span class="en" lang="en">From the official notice to the plan: claim on top, source sentence below.</span></figcaption>
+        <ul>
+          <li>
+            <p>Taxa de R$ 220,00</p>
+            <blockquote>6.1 <mark>TAXA: R$ 220,00.</mark></blockquote>
+            <cite>Edital nº 1 – PCTO, p. 13</cite>
+          </li>
+          <li>
+            <p>Ter CNH B na posse</p>
+            <blockquote><mark>Carteira Nacional de Habilitação (categoria “B”)</mark>, a serem comprovados por ocasião da posse</blockquote>
+            <cite>Edital nº 1 – PCTO, p. 2</cite>
+          </li>
+          <li class="is-gap">
+            <p>Data do teste físico</p>
+            <span>Lacuna: o edital de abertura ainda não traz essa data, então o app não chuta.</span>
+          </li>
+        </ul>
+      </figure>
+    </section>
+
+    <section class="section" id="analisar" aria-labelledby="analisar-title">
+      <div class="section-head">
+        <h2 id="analisar-title">Cole o edital, receba o plano</h2>
+        <p>O Gemini lê o texto e o servidor confere cada frase citada antes de mostrar.</p>
+        <p class="en" lang="en">Paste a notice. Gemini extracts the plan; our Worker rejects any claim whose quoted sentence is not in the text or does not support it.</p>
+      </div>
+      <div class="work-grid">
+        <form class="card" id="analyzeForm">
+          <label for="noticeInput">Texto do edital</label>
+          <textarea id="noticeInput" maxlength="120000" rows="8" aria-describedby="noticeCount noticeHint"
+            placeholder="Cole aqui. Ex.: Inscrições de 11/01/2027 a 01/02/2027. Taxa de R$ 220,00. Prova em 25/04/2027."></textarea>
+          <p class="char-count" id="noticeCount">0 de 120.000 caracteres</p>
+          <div class="button-row">
+            <button class="button primary" id="analyzeButton" type="submit">Analisar com Gemini</button>
+            <button class="button ghost" type="button" data-use-example>Usar o exemplo</button>
           </div>
+          <details class="more">
+            <summary>Privacidade e limites</summary>
+            <p>O texto, sua escolaridade e CNH e o link da fonte que você informar vão para o nosso servidor (Cloudflare Worker) e para o Gemini. Não cole CPF, RG, endereço, documento pessoal ou dado de terceiros.</p>
+            <p id="noticeHint">Link sozinho não é baixado: ele fica pareado só com o próximo texto que você analisar. Acima do limite o campo para de aceitar caracteres; nada é cortado em silêncio.</p>
+          </details>
+        </form>
+        <div class="card result" id="analysisResult" role="region" aria-label="Resultado da análise" tabindex="-1">
+          <h3>O resultado aparece aqui</h3>
+          <p class="doc-stamp">Documento: <strong>exemplo local: GMI Imperatriz (dados conferidos, não o texto integral do edital)</strong></p>
+          <p>Cada dado vem com a frase do texto que o sustenta. O que o texto não diz aparece como lacuna.</p>
+          <button class="button small ghost" type="button" data-use-example>Ver com o exemplo</button>
         </div>
-      </aside>
+      </div>
+    </section>
+
+    <section class="section" id="perguntas" aria-labelledby="perguntas-title">
+      <div class="section-head">
+        <h2 id="perguntas-title">Pergunte ao edital</h2>
+        <p>A resposta vem com a frase do texto. Se o texto não responde, o app diz que não encontrou.</p>
+        <p class="en" lang="en">Ask about the document above. These chips call Gemini live; the last one has no answer in the text on purpose.</p>
+      </div>
+      <div class="work-grid">
+        <form class="card" id="askForm">
+          <div class="doc-indicator" id="docIndicator" role="status" tabindex="-1">
+            <span>Perguntando sobre: <strong id="docIndicatorName">exemplo local: GMI Imperatriz</strong></span>
+            <button class="button small ghost" type="button" id="backToExample" hidden>Voltar ao edital de exemplo</button>
+          </div>
+          <div class="suggested" role="group" aria-label="Perguntas sugeridas">
+            <button class="chip" type="button" data-suggested="Quanto custa a inscrição?">Quanto custa a inscrição?<span class="en" lang="en">How much is the fee?</span></button>
+            <button class="chip" type="button" data-suggested="Quando é a prova objetiva?">Quando é a prova objetiva?<span class="en" lang="en">When is the exam?</span></button>
+            <button class="chip chip-gap" type="button" data-suggested="Qual é a cor do uniforme?">Qual é a cor do uniforme?<small>o texto não responde</small><span class="en" lang="en">What colour is the uniform? (not in the text)</span></button>
+          </div>
+          <label for="question">Sua pergunta</label>
+          <textarea id="question" rows="3" maxlength="1000" aria-describedby="questionCount"
+            placeholder="Ex.: Preciso de CNH?"></textarea>
+          <p class="char-count" id="questionCount">0 de 1.000 caracteres</p>
+          <button class="button primary full" id="askButton" type="submit">Perguntar ao Gemini</button>
+          <p class="fine-print" id="apiDetail"></p>
+          <p class="fine-print">A pergunta e o texto do documento vão para o servidor e para o Gemini. Não inclua dados pessoais.</p>
+        </form>
+        <div class="card result" id="answer" role="region" aria-label="Resposta" tabindex="-1">
+          <h3>A resposta aparece aqui</h3>
+          <p class="doc-stamp">Documento: <strong>exemplo local: GMI Imperatriz (dados conferidos, não o texto integral do edital)</strong></p>
+          <p>Toque numa pergunta ou escreva a sua.</p>
+        </div>
+      </div>
     </section>
 
     <section class="section" id="editais" aria-labelledby="editais-title">
       <div class="section-head">
-        <div>
-          <p class="eyebrow">Comece por um exemplo real</p>
-          <h2 id="editais-title">Qual edital você quer entender?</h2>
-        </div>
-        <p>Dados locais registrados em 31/12/2026. Retificações podem mudar prazos: confira a fonte antes de pagar ou viajar.</p>
+        <h2 id="editais-title">Dois editais reais, já conferidos</h2>
+        <p>Dados checados à mão contra o edital de abertura em 31/12/2026, com página. Retificações podem mudar prazos.</p>
+        <p class="en" lang="en">Two real 2026 notices, hand-audited against the official PDFs with page references.</p>
       </div>
       <div class="contest-grid" id="contestGrid" role="radiogroup" aria-label="Escolha um edital de exemplo"></div>
-    </section>
 
-    <section class="section detail-section" aria-labelledby="detailTitle">
-      <div class="detail-main">
-        <p class="eyebrow" id="detailKicker">Resumo simples</p>
-        <h2 id="detailTitle"></h2>
+      <div class="detail-main" id="detail" role="region" aria-labelledby="detailTitle">
+        <p class="detail-kicker" id="detailKicker"></p>
+        <h3 class="detail-title" id="detailTitle"></h3>
         <p class="detail-summary" id="detailSummary"></p>
         <div class="stat-grid" id="statGrid"></div>
 
-        <div class="two-col">
-          <article class="panel">
-            <h3>Prazos que importam</h3>
-            <ol class="timeline" id="timeline"></ol>
-          </article>
-          <article class="panel">
-            <h3>Requisitos e lacunas</h3>
-            <ul class="requirement-list" id="requirements"></ul>
-            <div class="gap-box" id="gapBox"></div>
-          </article>
-        </div>
+        <div class="source-links" id="sourceLinks"></div>
+        <p class="detail-note" id="sourceNote"></p>
 
-        <article class="source-panel">
-          <div>
-            <h3>Fonte oficial</h3>
-            <p id="sourceNote"></p>
-          </div>
-          <div class="source-links" id="sourceLinks"></div>
-        </article>
+        <details class="panel" id="foldDates" open>
+          <summary><h4>Prazos que importam</h4></summary>
+          <ol class="timeline" id="timeline"></ol>
+        </details>
+        <details class="panel" data-fold open>
+          <summary><h4>Requisitos e o que o edital não diz</h4></summary>
+          <ul class="requirement-list" id="requirements"></ul>
+          <div class="gap-box" id="gapBox"></div>
+        </details>
+        <details class="panel" data-fold open>
+          <summary><h4>Trechos copiados do edital oficial</h4></summary>
+          <div id="sourceExcerpts"></div>
+        </details>
+        <details class="panel" data-fold open>
+          <summary><h4>Perguntas frequentes deste edital</h4></summary>
+          <div id="faqList"></div>
+        </details>
       </div>
     </section>
 
-    <section class="section plan-section" id="plano" aria-labelledby="plano-title">
+    <section class="section" id="plano" aria-labelledby="plano-title">
       <div class="section-head">
-        <div>
-          <p class="eyebrow">Personalizado para você</p>
-          <h2 id="plano-title">Posso participar? O que faço agora?</h2>
-        </div>
-        <p>Responda só duas coisas. O checklist muda conforme sua escolaridade e CNH.</p>
+        <h2 id="plano-title">Posso participar? O que faço agora?</h2>
+        <p>Plano para <strong id="planContest"></strong>. Muda conforme sua escolaridade e CNH.</p>
+        <p class="en" lang="en">Personal checklist for the selected notice. It stays in this browser; you can print or share it.</p>
       </div>
 
       <div class="plan-grid">
-        <form class="profile-card" id="profileForm">
+        <form class="card" id="profileForm">
           <label for="education">Sua escolaridade</label>
           <select id="education" name="education">
             <option value="fundamental">Ensino fundamental</option>
@@ -132,10 +192,10 @@
           </select>
 
           <div class="verdict" id="verdict" role="status" aria-live="polite"></div>
-          <p class="fine-print">Isto é uma triagem com os dados locais registrados, não uma decisão oficial de elegibilidade.</p>
+          <p class="fine-print">É uma triagem com os dados conferidos, não uma decisão oficial de elegibilidade.</p>
         </form>
 
-        <article class="checklist-card">
+        <article class="card" id="checklistCard">
           <div class="checklist-head">
             <h3>Checklist do candidato</h3>
             <strong id="progressText">0%</strong>
@@ -145,90 +205,45 @@
             <span id="progressBar"></span>
           </div>
           <p class="sr-only" id="progressAnnounce" role="status" aria-live="polite"></p>
+          <div class="plan-done" id="planDone" hidden></div>
           <div id="checklist"></div>
+          <div class="button-row plan-actions">
+            <button class="button ghost" type="button" id="printPlan">Imprimir plano</button>
+            <button class="button ghost" type="button" id="sharePlan">Compartilhar plano</button>
+          </div>
+          <p class="fine-print" id="shareStatus" role="status" aria-live="polite"></p>
         </article>
       </div>
-    </section>
-
-    <section class="section" id="perguntas" aria-labelledby="perguntas-title">
-      <div class="section-head">
-        <div>
-          <p class="eyebrow">Pergunte sem juridiquês</p>
-          <h2 id="perguntas-title">Perguntas frequentes</h2>
-        </div>
-        <p>Perguntas novas vão ao Gemini pelo servidor e a resposta precisa trazer trecho do texto enviado — ou declarar lacuna. Se o Gemini estiver indisponível, o app avisa e só usa dados locais quando a pergunta é sobre o edital de exemplo.</p>
-      </div>
-      <div class="faq-grid">
-        <div id="faqList"></div>
-        <form class="ask-card" id="askForm">
-          <div class="doc-indicator" id="docIndicator" role="status" tabindex="-1">
-            <span>Perguntando sobre: <strong id="docIndicatorName">exemplo local — GMI Imperatriz (dados locais registrados, não o texto integral do edital)</strong></span>
-            <button class="button small ghost" type="button" id="backToExample" hidden>Voltar ao edital de exemplo</button>
-          </div>
-          <p class="privacy-note"><strong>Privacidade:</strong> sua pergunta, o texto do documento e o link da fonte (sourceUrl), quando houver um pareado ou o do exemplo local, são enviados ao servidor (Worker) e ao Gemini para responder. Não inclua CPF, RG, endereço ou dados pessoais seus ou de terceiros. Sem analytics próprio; o checklist fica só neste navegador.</p>
-          <div class="suggested" aria-label="Perguntas sugeridas para testar">
-            <p class="suggested-title">Testar com um toque <span>(respostas preparadas do exemplo, rotuladas; a terceira mostra a lacuna)</span></p>
-            <button class="chip" type="button" data-suggested="Posso fazer com ensino médio?">Posso fazer com ensino médio?</button>
-            <button class="chip" type="button" data-suggested="Quanto custa e até quando são as inscrições?">Quanto custa e até quando são as inscrições?</button>
-            <button class="chip" type="button" data-suggested="Qual é a cor do uniforme?">Qual é a cor do uniforme? <span>(sem resposta no texto)</span></button>
-          </div>
-          <label for="question">Sua pergunta</label>
-          <textarea id="question" rows="4" maxlength="1000" aria-describedby="questionCount"
-            placeholder="Ex.: Posso fazer com ensino médio? Quanto custa? Quando é a prova?"></textarea>
-          <p class="char-count" id="questionCount">0 de 1.000 caracteres</p>
-          <button class="button primary" id="askButton" type="submit">Perguntar ao Gemini com fonte</button>
-          <div class="answer" id="answer" role="status" aria-live="polite" tabindex="-1">
-            <strong>Resposta — exemplo local — GMI Imperatriz</strong>
-            <p class="doc-stamp">Documento desta resposta: <strong>exemplo local — GMI Imperatriz (dados locais registrados, não o texto integral do edital)</strong></p>
-            <p>Escolha um edital, toque numa pergunta sugerida ou escreva a sua.</p>
-          </div>
-        </form>
-      </div>
-    </section>
-
-    <section class="section analyze-section" id="analisar" aria-labelledby="analisar-title">
-      <div class="analyze-copy">
-        <p class="eyebrow">Gemini pelo servidor</p>
-        <h2 id="analisar-title">Cole o texto de outro edital</h2>
-        <p>O texto colado vai ao servidor e ao Gemini para análise. A chave fica somente no servidor, nunca neste navegador. Link sozinho ainda não é baixado automaticamente: abra a fonte, copie o texto e cole aqui.</p>
-        <ul class="architecture-list">
-          <li><strong>Se o Gemini falhar:</strong> extração local simples, rotulada, para não deixar você sem resposta.</li>
-          <li><strong>Com Gemini:</strong> resumo, prazos, requisitos, checklist e trechos do texto enviado.</li>
-          <li><strong>Regra:</strong> se não houver fonte no texto, o resultado marca lacuna em vez de inventar.</li>
-        </ul>
-      </div>
-      <form class="analyze-card" id="analyzeForm">
-        <p class="privacy-note"><strong>Antes de colar:</strong> o texto, seu perfil (escolaridade/CNH) e o link da fonte (sourceUrl) que você informar, quando houver, são enviados ao servidor (Worker) e ao Gemini. Não cole CPF, RG, endereço, documento pessoal ou dado de terceiros. Cole só o texto do edital.</p>
-        <button class="button ghost full" type="button" data-use-example>Usar texto de exemplo (GMI Imperatriz, identificado)</button>
-        <label for="noticeInput">Texto do edital</label>
-        <textarea id="noticeInput" maxlength="120000" rows="9" aria-describedby="noticeCount noticeHint"
-          placeholder="Cole aqui o texto do edital. Ex.: Inscrições de 11/01/2027 a 01/02/2027. Taxa de R$ 220,00. Prova em 25/04/2027."></textarea>
-        <p class="char-count" id="noticeCount">0 de 120.000 caracteres</p>
-        <p class="fine-print" id="noticeHint">Se colar só um link, ele fica pareado apenas com o próximo texto que você analisar; trocar o texto limpa o link anterior. Nada é truncado em silêncio: acima do limite, o campo para de aceitar caracteres.</p>
-        <button class="button primary" id="analyzeButton" type="submit">Analisar com Gemini</button>
-        <div class="analysis-result" id="analysisResult" role="status" aria-live="polite" tabindex="-1">
-          <strong>Resultado da análise — exemplo local — GMI Imperatriz</strong>
-          <p class="doc-stamp">Documento deste resultado: <strong>exemplo local — GMI Imperatriz (dados locais registrados, não o texto integral do edital)</strong></p>
-          <p>Nenhuma análise feita ainda. Use o texto de exemplo para testar sem trazer material.</p>
-        </div>
-      </form>
     </section>
   </main>
 
   <footer>
     <strong>Edital Vivo</strong>
-    <span>Feito para o Gemini API Hackathon. O edital oficial sempre prevalece.</span>
+    <span>O edital oficial sempre prevalece. Feito para o Gemini API Hackathon.</span>
+    <a href="https://github.com/brennoaugustopersonal/edital-vivo" target="_blank" rel="noopener noreferrer">Código no GitHub</a>
   </footer>
 
   <nav class="bottom-nav" aria-label="Navegação rápida">
-    <a href="#editais">Editais</a>
-    <a href="#plano">Plano</a>
-    <a href="#perguntas">Perguntas</a>
     <a href="#analisar">Analisar</a>
+    <a href="#perguntas">Perguntar</a>
+    <a href="#editais">Exemplos</a>
+    <a href="#plano">Plano</a>
   </nav>
+
+  <dialog class="source-dialog" id="sourceDialog" aria-labelledby="sourceDialogTitle">
+    <div class="source-dialog-head">
+      <h2 id="sourceDialogTitle">Frase no texto enviado</h2>
+      <button class="button small ghost" type="button" id="sourceDialogClose">Fechar</button>
+    </div>
+    <p class="fine-print" id="sourceDialogNote"></p>
+    <div class="source-dialog-text" id="sourceDialogText" tabindex="0"></div>
+  </dialog>
+
+  <section class="print-sheet" id="printSheet" aria-hidden="true"></section>
 
   <script src="assets/config.js"></script>
   <script src="assets/data.js"></script>
+  <script src="assets/exemplo.js"></script>
   <script src="assets/logic.js"></script>
   <script src="assets/app.js"></script>
 </body>

@@ -420,7 +420,70 @@
     };
   }
 
+  /*
+    Posição de uma frase no texto original, ignorando quebra de linha, espaço,
+    acento, caixa e pontuação. Palavras, não: têm de ser as mesmas e na ordem.
+  */
+  function wordSpans(text) {
+    const spans = [];
+    for (const match of String(text || "").matchAll(/[\p{L}\p{N}]+/gu)) {
+      spans.push({ word: normalize(match[0]), start: match.index, end: match.index + match[0].length });
+    }
+    return spans;
+  }
+  function findQuoteSpan(text, quote) {
+    /* Palavra partida no fim da linha do PDF ("adminis-\ntrativo"): mesma largura. */
+    const source = String(text || "");
+    const words = wordSpans(source);
+    const search = (wanted) => {
+      if (!wanted.length) return null;
+      outer: for (let i = 0; i + 1 <= words.length; i += 1) {
+        let at = i;
+        for (const { word } of wanted) {
+          let current = words[at];
+          if (!current) continue outer;
+          let joined = current.word;
+          while (joined !== word && word.startsWith(joined) && words[at + 1] &&
+                 /^-\s*\n\s*$/.test(source.slice(words[at].end, words[at + 1].start))) {
+            at += 1;
+            joined += words[at].word;
+          }
+          if (joined !== word) continue outer;
+          at += 1;
+        }
+        let end = words[at - 1].end;
+        if (/[.;!?)”"]/.test(source[end] || "")) end += 1;
+        return { start: words[i].start, end };
+      }
+      return null;
+    };
+    const wanted = wordSpans(quote);
+    /* "Requisitos: a) ..." junta a frase-guia ao item; no texto elas podem estar separadas. */
+    const tail = String(quote || "").split(/:\s+/).slice(1).join(": ");
+    return search(wanted) || (wordSpans(tail).length >= 3 ? search(wordSpans(tail)) : null);
+  }
+
+  /* Texto do plano para compartilhar: só dados conferidos, com fonte e aviso. */
+  function planText(contest, items, isDone, appUrl) {
+    return [
+      `${contest.title}: ${contest.role}`,
+      `${contest.notice} (${contest.board})`,
+      "",
+      "Prazos",
+      ...contest.dates.map((date) => `- ${date.label}: ${date.display}`),
+      "",
+      "Checklist",
+      ...items.map((item) => `${isDone(item) ? "[x]" : "[ ]"} ${item.title}`),
+      "",
+      `Fonte oficial: ${contest.sources[0].url}`,
+      `Dados conferidos em ${contest.verifiedAt}. Retificações podem mudar tudo: o edital oficial prevalece.`,
+      ...(appUrl ? ["", `Feito no Edital Vivo: ${appUrl}`] : []),
+    ].join("\n");
+  }
+
   const api = {
+    findQuoteSpan,
+    planText,
     evaluateProfile,
     buildChecklist,
     answerQuestion,

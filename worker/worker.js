@@ -204,14 +204,25 @@ function originAllowed(request, env, url) {
   return allowed.has(origin);
 }
 
+// A API só devolve JSON: nenhum navegador precisa carregar nada a partir dela.
+// CORP "cross-origin" porque o front vive em outra origem; quem pode LER a
+// resposta continua sendo decidido pelo CORS de origem exata acima.
+const SECURITY_HEADERS = {
+  "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+  "Strict-Transport-Security": "max-age=31536000",
+  "X-Content-Type-Options": "nosniff",
+  "X-Frame-Options": "DENY",
+  "Referrer-Policy": "no-referrer",
+  "Cross-Origin-Resource-Policy": "cross-origin",
+};
+
 function jsonResponse(request, env, payload, status = 200, extraHeaders = {}) {
   return new Response(JSON.stringify(payload), {
     status,
     headers: {
       "Content-Type": "application/json; charset=utf-8",
       "Cache-Control": "no-store",
-      "X-Content-Type-Options": "nosniff",
-      "Referrer-Policy": "no-referrer",
+      ...SECURITY_HEADERS,
       ...corsHeaders(request, env),
       ...extraHeaders,
     },
@@ -15456,7 +15467,10 @@ function relatedClause(clauses, question) {
   const text = fold(clause.text);
   const sharedWord = (fold(question).match(/[a-z]{5,}/g) || [])
     .some((word) => text.includes(word.slice(0, 5)));
-  return sameTopic || sharedWord ? { texto: clause.text } : null;
+  // Sigla é curta demais para a regra das 5 letras: TAF, CNH, PcD, RG.
+  const sharedAcronym = (question.match(/\b(?:[A-Z]{2,}|PcD)\b/g) || [])
+    .some((word) => new RegExp(`\\b${word}\\b`).test(clause.text));
+  return sameTopic || sharedWord || sharedAcronym ? { texto: clause.text } : null;
 }
 
 function sanitizeAskResult(result, input, question) {
@@ -15727,7 +15741,7 @@ export async function handleRequest(request, env = {}, fetchImpl = fetch) {
   }
 
   if (request.method === "OPTIONS") {
-    return new Response(null, { status: 204, headers: corsHeaders(request, env) });
+    return new Response(null, { status: 204, headers: { ...SECURITY_HEADERS, ...corsHeaders(request, env) } });
   }
 
   if (url.pathname === "/health") {

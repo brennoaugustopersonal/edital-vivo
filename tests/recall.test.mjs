@@ -257,3 +257,13 @@ test("prompt: pede cláusula literal por manchete e fica curto para o modelo lit
   const schema = captured.body.generationConfig.responseJsonSchema;
   assert.ok(schema.properties.fontes_manchete);
 });
+
+test("sigla também liga a frase citada à pergunta", async () => {
+  const clause = "Teste de Aptidão Física (TAF): 06/05/2027 a 09/05/2027.";
+  const input = `Taxa de inscrição: R$ 110,00.\n${clause}`;
+  const same = await ask(input, "O TAF é gratuito?", { resposta: "O TAF é gratuito.", fonte_trecho: clause });
+  assert.equal(same.encontrado, false);
+  assert.equal(same.trecho_relacionado?.texto, clause);
+  const other = await ask(input, "A CNH é gratuita?", { resposta: "A CNH é gratuita.", fonte_trecho: clause });
+  assert.equal(other.trecho_relacionado, null, "frase de outro assunto não aparece");
+});
