@@ -14861,7 +14861,10 @@ export function sanitizeAnalyzeResult(result, input) {
     const inverted = (clause) => clause.lead && INVERTING_LEAD.test(fold(clause.lead));
     const complete = Boolean(value) && current.every((clause) =>
       !omittedMarkers(claim, clause.core).length && !inverted(clause));
-    const direct = complete && !examBoard ? current.find((clause) => field === "cargo"
+    // Formulário em branco ("Sr(a). ____") prova, mas é a pior frase para mostrar.
+    const isForm = (clause) => /_{3,}/.test(clause.text);
+    const readable = [...current.filter((clause) => !isForm(clause)), ...current.filter(isForm)];
+    const direct = complete && !examBoard ? readable.find((clause) => field === "cargo"
       ? roleDirectlySupported(value, clause.text)
       : directlySupported(field, value, clause.text)) : null;
     // Executora só vira órgão se o próprio texto a rotula assim ("Órgão: X").
@@ -14873,7 +14876,8 @@ export function sanitizeAnalyzeResult(result, input) {
         askedCategory: HEADLINE_ASKED_CATEGORY[field] || null,
         headlineField: field,
       }));
-    const source = direct || valued.find((clause) => !clause.stale) || current[0] || null;
+    const candidates = [direct, ...valued.filter((clause) => !clause.stale), current[0]].filter(Boolean);
+    const source = candidates.find((clause) => !isForm(clause)) || candidates[0] || null;
 
     if (accepted) {
       headline[field] = trimText(value, 300);

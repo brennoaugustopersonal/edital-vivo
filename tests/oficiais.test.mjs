@@ -169,3 +169,11 @@ test("quadro: ressalva abaixo da célula aparece junto ou derruba o valor", asyn
     assert.ok(literal === null || literal.includes(note), `${note}: ${literal}`);
   }
 });
+
+test("fonte do cargo: modelo de formulário com lacunas só na falta de frase melhor", async () => {
+  const form = "Atesto que o(a) Sr(a.) ____________, CPF nº. ________, cumpre as exigências do Edital nº 1/2027 para o cargo de Guarda Municipal.";
+  const text = `PREFEITURA DE TESTE\nEDITAL Nº 1/2027\nMODELO DO ATESTADO\n${form}\nA carga horária para o cargo de Guarda Municipal será de 42 horas semanais.`;
+  const result = await analyze(text, head("cargo", "Guarda Municipal", "cargo de Guarda Municipal"));
+  assert.equal(result.cargo, "Guarda Municipal");
+  assert.doesNotMatch(result.manchetes.cargo.fonte_trecho, /___/);
+});
