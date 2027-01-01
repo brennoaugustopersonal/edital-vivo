@@ -58,4 +58,4 @@ Gemini does not have the last word. A deterministic checker, with no second mode
 
 - App: https://edital-vivo.pages.dev/
 - Code: https://github.com/brennoaugustopersonal/edital-vivo
-- Video: 76 seconds, recorded on the live app (link to be added)
+- Video: 76 seconds, recorded on the live app: https://youtu.be/OgBdY6HFpRE
