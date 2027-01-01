@@ -1,0 +1,36 @@
+# Edital Vivo API — Cloudflare Workers (plano gratuito)
+# Exemplo apenas. Copie para wrangler.toml somente depois da aprovação de deploy.
+# Não publique sem revisar conta Cloudflare, domínio/origens, limites e custo.
+name = "edital-vivo-api"
+main = "worker.js"
+compatibility_date = "2026-12-31"
+
+# Workers Free: uso dentro dos limites gratuitos da Cloudflare.
+# Não ative plano pago, add-ons ou faturamento para este hackathon sem decisão
+# explícita do Brenno. Se a Cloudflare pedir cartão/plano pago, pare.
+workers_dev = true
+
+[vars]
+# Único modelo com chamada real comprovada neste projeto. O Worker bloqueia
+# qualquer outro modelo (inclusive os que deram timeout) até prova nova.
+GEMINI_MODEL = "gemini-3.5-flash-lite"
+
+# Origens exatas do front, separadas por vírgula. Em produção, somente a
+# origem pública (https://edital-vivo.pages.dev). As origens localhost abaixo
+# são SOMENTE para desenvolvimento local: remova antes de publicar.
+# Não use "*" em nenhum ambiente.
+ALLOWED_ORIGINS = "https://edital-vivo.pages.dev,http://localhost:4173,http://127.0.0.1:4173"
+
+GEMINI_TIMEOUT_MS = "45000"
+
+# Trava local por IP/isolate: análise mais pesada que pergunta.
+# Exceder devolve 429 com Retry-After. Não é limite global/durável.
+ANALYZE_RATE_LIMIT_PER_MINUTE = "4"
+ASK_RATE_LIMIT_PER_MINUTE = "8"
+
+# A chave NÃO vai neste arquivo e NÃO vai em [vars].
+# Ela deve ser cadastrada somente como secret criptografado do Worker:
+#   npx wrangler secret put GEMINI_API_KEY --config worker/wrangler.toml
+# O terminal pede o valor; cole direto do Google AI Studio nesse prompt.
+[secrets]
+required = ["GEMINI_API_KEY"]
