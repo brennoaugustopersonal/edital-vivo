@@ -152,7 +152,7 @@ const HEADLINE_TOPIC = {
   seu próprio objeto).
 */
 const OWN_FACT = new RegExp([
-  String.raw`^(?!(?:somente|apenas|so|exclusivamente|unicamente|para|exceto|salvo|situacao|status|estado)\b)[a-z][a-z ]{2,48}:\s*\S`,
+  String.raw`^(?!(?:somente|apenas|so|exclusivamente|unicamente|para|exceto|salvo|situacao|status|estado)\b)[a-z][a-z ()-]{2,64}:\s*\S`,
   String.raw`^nao\s+(?:sera|serao|e|sao)\s+(?:exigid|cobrad|necessari|obrigatori|aceit|permitid)[a-z]+\s+(?:(?:a|o|as|os)\s+)?(?!para\b|em\b|de\b|por\b|nest|ness|ate\b)[a-z]{3,}`,
 ].join("|"));
 
@@ -374,10 +374,25 @@ export function omittedMarkers(claim, clause) {
     .map(([name]) => name);
   /* "desde 2023" afirmado como "desde 2020" já cai no conferidor de números. */
   if (truncatesLevel(claimText, clauseText)) omitted.push("nível do cargo");
+  if (truncatesRange(claimText, clauseText)) omitted.push("intervalo de datas");
   const claimed = licenceLetters(claimText);
   const written = licenceLetters(clauseText);
   if (claimed.size && [...written].some((letter) => !claimed.has(letter))) omitted.push("categorias de CNH");
   return omitted;
+}
+
+/* "18/01/2027 a 08/03/2027" lido como data única. Uma ponta só vale se a
+   afirmação diz que é começo ou fim. */
+const RANGE = /(\d{1,2}\/\d{1,2}\/\d{4})\s+(?:a|ate)\s+(\d{1,2}\/\d{1,2}\/\d{4})/g;
+function truncatesRange(claimText, clauseText) {
+  return [...clauseText.matchAll(RANGE)].some(([, first, last]) => {
+    const hasFirst = claimText.includes(first);
+    const hasLast = claimText.includes(last);
+    if (hasFirst === hasLast) return false;
+    return hasFirst
+      ? !/\b(?:a partir|desde|inicio|inicia\w*|comec\w*|abre\w*|abertura)\b/.test(claimText)
+      : !/\b(?:ate|fim|final|termin\w*|encerra\w*|limite|ultimo|acaba\w*)\b/.test(claimText);
+  });
 }
 
 /* "Analista" quando o texto diz "Analista I". */
@@ -459,7 +474,7 @@ const FILLER = {
   cargo: set("cargo de"),
   vagas: set("vaga vagas de para o a cargo sao"),
   remuneracao: set("r de a remuneracao"),
-  taxa_inscricao: set("r de a o e taxa inscricao valor custa"),
+  taxa_inscricao: set("r de da a o e taxa inscricao valor custa"),
   escolaridade: set("ter de a o e escolaridade"),
   cnh: set("ter cnh categoria categorias de a e"),
   prazos: set("periodo prazo data dia da do das dos de a o e"),
@@ -518,6 +533,36 @@ export function directlySupported(field, claim, clause) {
     return segments.every((other, position) => position === index ||
       other.every((token) => siblings.has(token) || /^#[a-e]$/.test(token)));
   });
+}
+
+/*
+  Resposta a "quando": "A prova será realizada em 04/04/2027." diante de
+  "Prova objetiva: 04/04/2027.". Predicado neutro pode entrar; assunto, não.
+  Resposta só com a data precisa que a cláusula fale do que foi perguntado.
+*/
+const WHEN = /\b(?:quando|que dia|qual (?:e |sera )?(?:a |o )?(?:data|dia|prazo|periodo))\b/;
+const WHEN_FILLER = set(GLUE, "periodo prazo data dia esta marcada realizada aplicada ocorre ocorrera acontece acontecera vai vao fica ficam pode podem ser feita");
+const WHEN_ASKED = set(GLUE, "quando que qual data dia prazo periodo ate posso me fazer vai vao ser acontece ocorre termina acaba");
+export function answersWhen(question, claim, clause) {
+  if (!WHEN.test(fold(question)) || /[?!]|[a-z0-9)]{2,}\.\s+\S/i.test(clause)) return false;
+  if (omittedMarkers(claim, clause).length) return false;
+  const wanted = canonicalTokens(claim).filter((token) => !WHEN_FILLER.has(token));
+  const dates = wanted.filter((token) => token.startsWith("@d"));
+  if (!dates.length) return false;
+  let source = canonicalTokens(clause);
+  // O fim do intervalo "18/01 a 08/03" é o limite "até 08/03"; o começo, não.
+  const range = source.findIndex((token, index) => token.startsWith("@d") &&
+    source[index + 1] === "a" && source[index + 2] === dates[0]);
+  if (range >= 0 && dates.length === 1 && wanted[wanted.indexOf(dates[0]) - 1] === "ate") {
+    source = [...source.slice(0, range), "ate", dates[0], ...source.slice(range + 3)];
+  }
+  const rest = restAfterMatch(wanted, source);
+  if (!rest) return false;
+  const subject = canonicalTokens(question).filter((token) => !WHEN_ASKED.has(token));
+  const onlyDates = wanted.every((token) => token === "ate" || token.startsWith("@d"));
+  if (onlyDates && !(subject.length && subject.every((token) => source.includes(token)))) return false;
+  const allowed = new Set([...FRAME.prazos, ...(onlyDates ? subject : [])]);
+  return rest.every((token) => allowed.has(token));
 }
 
 /*

@@ -31,7 +31,7 @@
 // deram timeout (gemini-3.8-flash, gemini-4-hydrogen) ficam fora até prova
 // nova controlada; allowlist também impede troca acidental para modelo pago.
 import {
-  createEvidence, directlySupported, headlineAccepts, isStale, licenceLetters,
+  createEvidence, directlySupported, answersWhen, headlineAccepts, isStale, licenceLetters,
   omittedMarkers, reflowNotice, roleDirectlySupported, sectionAccepts, topicOf, zeroDenies, fold,
 } from "./evidencia.js";
 
@@ -15494,6 +15494,7 @@ function sanitizeAskResult(result, input, question) {
     (keepsMeaning(bare ? question : result.resposta) && (
       (Boolean(directField) && everyClause((clause) =>
         directlySupported(directField, result.resposta, clause))) ||
+      everyClause((clause) => answersWhen(question, result.resposta, clause)) ||
       (tokensSupported(result.resposta, quote, askedCategory) &&
         qualitativeSupported(result.resposta, quote, {
           surface: "ask",
