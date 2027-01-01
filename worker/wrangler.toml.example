@@ -2,7 +2,7 @@
 # Exemplo apenas. Copie para wrangler.toml somente depois da aprovação de deploy.
 # Não publique sem revisar conta Cloudflare, domínio/origens, limites e custo.
 name = "edital-vivo-api"
-# worker.js importa evidencia.js: publique pelo wrangler, que empacota os dois.
+# worker.js importa ../assets/validador/: publique pelo wrangler, a partir do repositório inteiro.
 # Colar só worker.js no editor do painel quebra a API.
 main = "worker.js"
 compatibility_date = "2026-12-31"

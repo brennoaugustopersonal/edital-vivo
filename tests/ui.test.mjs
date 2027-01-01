@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { launch, openApp } from "./browser.mjs";
 import { A, B } from "./fixtures/editais.mjs";
+import { GMI } from "./fixtures/oficiais.mjs";
+import { alongar } from "./fixtures/longo.mjs";
 
 const cases = [];
 /* Sem Playwright o teste é pulado e isso aparece no relatório. */
@@ -309,6 +311,67 @@ ui("PC-TO: perguntar sobre o edital escolhido não usa o exemplo da GMI", {}, as
 });
 
 /* Quatro telas por vez: cada caso tem o seu contexto de navegador. */
+ui("conferência no aparelho: o Worker manda o bruto e a tela só mostra o conferido", {}, async ({ page, sent }) => {
+  await page.click("#heroStart");
+  await analyzeText(page, B);
+  assert.equal(sent[0].conferencia, "navegador");
+  const text = await page.innerText("#analysisResult");
+  assert.match(text, /Ensino fundamental completo/);
+  /* "120 vagas" seco veio do modelo e é barrado: tem distribuição por cota. */
+  assert.match(text, /90 para ampla concorrência/);
+  assert.doesNotMatch(text, /^120 vagas$/m);
+});
+
+ui("edital inteiro (118 mil caracteres) é analisado sem travar a página", {}, async ({ page }) => {
+  await page.click("#heroStart");
+  const text = alongar(B, 116_000);
+  assert.ok(text.length > 115_000 && text.length < 120_000, String(text.length));
+  await page.fill("#noticeInput", text);
+  await page.evaluate(() => { let last = performance.now(); window.longest = 0;
+    setInterval(() => { const now = performance.now(); window.longest = Math.max(window.longest, now - last); last = now; }, 20); });
+  await page.click("#analyzeButton");
+  await page.waitForSelector("#analysisResult .receipt");
+  assert.match(await page.innerText("#analysisResult"), /Condutor de Ambulância/);
+  assert.ok(await page.evaluate(() => window.longest) < 500, "página travada durante a conferência");
+});
+
+ui("edital oficial em tabela: quadro identificado, prazo certo, fonte localizável", {}, async ({ page }) => {
+  await page.click("#heroStart");
+  await analyzeText(page, GMI);
+  const text = await page.innerText("#analysisResult");
+  assert.match(text, /quadro do edital, na ordem do texto/i);
+  assert.match(text, /Prova Objetiva:\s*04\/04\/2027/);
+  assert.equal(await overflow(page), 0);
+  for (const fact of ["R$ 2.833,21", "Prova Objetiva"]) {
+    const item = page.locator("#analysisResult li", { hasText: fact.replace("R$ ", "") }).first();
+    await item.getByText("Ver no texto").first().click();
+    await page.waitForTimeout(300);
+    const marked = await page.innerText("#sourceDialogText mark");
+    assert.ok(marked.replace(/\s+/g, " ").includes(fact), `${fact}: ${marked}`);
+    await page.keyboard.press("Escape");
+  }
+});
+
+ui("navegador sem o módulo de conferência: quem confere é o Worker", { api: "ok", block: "**/validador/tarefa.js" }, async (app) => {
+  await app.page.click("#heroStart");
+  await analyzeText(app.page, B);
+  assert.equal(app.sent[0].conferencia, undefined);
+  assert.match(await app.page.innerText("#analysisResult"), /Ensino fundamental completo/);
+  app.problems.length = 0; // o bloqueio do arquivo aparece no console
+});
+
+ui("bruto adulterado no caminho: nada dele aparece", {
+  tamper: (body) => body.includes('"bruto"') ? JSON.stringify({ ok: true, bruto: { cargo: "INVENTADO", taxa_inscricao: "R$ 1,00" } }) : body,
+}, async ({ page }) => {
+  await page.click("#heroStart");
+  await page.fill("#noticeInput", B);
+  await page.click("#analyzeButton");
+  await settled(page, "#analysisResult");
+  const text = await page.innerText("#analysisResult");
+  assert.doesNotMatch(text, /INVENTADO|R\$\s*1,00/);
+  assert.match(text, /não consegui conferir/i);
+});
+
 test("tela", { concurrency: 4 }, async (t) => {
   const env = await launch();
   await Promise.all(cases.map(([name, run]) => t.test(name, (inner) => run(inner, env))));

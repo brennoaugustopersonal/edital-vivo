@@ -114,7 +114,8 @@ const files = [
   "../_headers",
   "../package.json",
   "../worker/worker.js",
-  "../worker/evidencia.js",
+  "../assets/validador/evidencia.js",
+  "../assets/validador/validador.js",
   "../worker/wrangler.toml.example",
   "../README.md",
 ];

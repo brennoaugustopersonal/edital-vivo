@@ -2,7 +2,7 @@
   "name": "edital-vivo",
   "scripts": {
     "start": "node tests/site.mjs",
-    "test": "node --check assets/config.js && node --check assets/app.js && node --check assets/data.js && node --check assets/logic.js && node --check assets/exemplo.js && node --check worker/worker.js && node --check worker/evidencia.js && node --test tests/smoke.mjs tests/golden-set.mjs tests/worker.test.mjs tests/recall.test.mjs tests/respostas.test.mjs tests/exemplo.test.mjs tests/preparado.test.mjs tests/logic.test.mjs tests/seguranca.test.mjs tests/ui.test.mjs",
+    "test": "node --check assets/config.js && node --check assets/app.js && node --check assets/data.js && node --check assets/logic.js && node --check assets/exemplo.js && node --check worker/worker.js && node --check assets/validador/evidencia.js && node --check assets/validador/validador.js && node --check assets/validador/tarefa.js && node --test tests/smoke.mjs tests/golden-set.mjs tests/worker.test.mjs tests/recall.test.mjs tests/respostas.test.mjs tests/edital-longo.test.mjs tests/oficiais.test.mjs tests/exemplo.test.mjs tests/preparado.test.mjs tests/logic.test.mjs tests/seguranca.test.mjs tests/ui.test.mjs",
     "golden:live": "node tests/golden-live.mjs"
   },
   "version": "0.1.0",

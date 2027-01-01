@@ -63,9 +63,59 @@ export function reflowNotice(text) {
       ? previous.slice(0, -1) + current
       : `${previous} ${current}`;
   }
-  return out.join("\n");
+  return pairCalendarRows(out).join("\n");
 }
-const OPEN_ENDING = /(?:,|-|\b(?:a|à|o|as|às|os|ao|aos|de|da|do|das|dos|e|ou|em|no|na|nos|nas|por|para|com|sem|até|dia|entre|que|r\$))$/i;
+
+/*
+  Calendário em tabela sai do PDF com o evento numa linha e a data em outra.
+  Junta os dois (só espaço muda) quando o par é inequívoco: um evento, uma
+  data, sem sobra antes. Dois eventos seguidos de duas datas, ou data antes do
+  evento, ficam como estão: adivinhar o par trocaria a data de um prazo.
+*/
+const CELL_DATE = String.raw`\d{1,2}[/.]\d{1,2}[/.]\d{2,4}`;
+const DATE_CELL = new RegExp(String.raw`^(?=.*\d{1,2}[/.]\d{1,2})(?:(?:${CELL_DATE}|\d{1,2}[/.]\d{1,2}|\d{1,2}\s*h(?:\d{2})?(?:min)?|\d{1,2}:\d{2}|\d{1,2}|de|das?|dos?|dias?|ate|as?|e|horas?|[,-])(?:\s+|(?=,)|$))+$`);
+const isDateCell = (line) => line.length <= 90 && DATE_CELL.test(fold(line).replace(/\s+/g, " ").trim());
+const EVENT_CELL = /^(?:periodo|prazo|data|divulgac|resultado|recurso|convocac|aplicac|entrega|provas?|teste|homologac|publicac|inscric|disponibilizac|avaliac|exame|solicitac|pagamento|realizac|impugnac|interposic|requisic|consulta|gabarito|sorteio|investigac|curso|pericia|heteroidentificac|relac|edital de|termino|inicio|abertura|encerramento|validac|julgamento|vista|desempate|matricula|posse)[a-z]*\b(?=.*[a-z]{4})/;
+const isEventCell = (line) => line.length <= 190 && !/[.;:!?]$/.test(line) && /^[A-ZÀ-Ý]/.test(line) &&
+  !ENUMERATOR.test(line) && EVENT_CELL.test(fold(line)) &&
+  !/^(?:data|periodo|evento|prazo)s?(?:\s*[/-]?\s*(?:data|periodo|evento|horario|prazo|previst[ao]|provavel)s?)*$/.test(fold(line));
+function pairCalendarRows(lines) {
+  const out = [];
+  let owed = 0; // datas sem evento (+) ou eventos sem data (-) neste quadro
+  for (let i = 0; i < lines.length;) {
+    if (!lines[i].trim()) { out.push(lines[i]); i += 1; continue; }
+    let end = i;
+    let events = 0;
+    while (end < lines.length && lines[end].trim() && !isDateCell(lines[end].trim())) {
+      const line = lines[end].trim();
+      if (isEventCell(line)) events += 1;
+      else if (!events || !/^[a-zà-ÿ(]/.test(line)) { events = -1; break; }
+      end += 1;
+    }
+    if (events === -1) { owed = 0; out.push(lines[i]); i += 1; continue; }
+    let next = end;
+    while (next < lines.length && !lines[next].trim()) next += 1;
+    let values = 0;
+    let stop = next;
+    while (stop < lines.length && lines[stop].trim()) {
+      const line = lines[stop].trim();
+      if (isDateCell(line)) values += values && /^(?:às?|a)\s/i.test(line) ? 0 : 1;
+      else if (!values || !/^(?:conforme|no horário|horário)\b/.test(line)) break;
+      stop += 1;
+    }
+    const cellEnds = stop >= lines.length || !lines[stop].trim() || isEventCell(lines[stop].trim());
+    if (events === 1 && values === 1 && owed === 0 && cellEnds) {
+      out.push([...lines.slice(i, end), ...lines.slice(next, stop)].map((line) => line.trim()).join(" "));
+    } else {
+      owed += values - events;
+      out.push(...lines.slice(i, Math.max(stop, i + 1)));
+    }
+    i = Math.max(stop, i + 1);
+  }
+  return out;
+}
+// Sem \b: em JavaScript ele vê "ã|o", e "inscrição" pareceria terminar em "o".
+const OPEN_ENDING = /(?:,|-|(?<![\wÀ-ÿ])(?:a|à|o|as|às|os|ao|aos|de|da|do|das|dos|e|ou|em|no|na|nos|nas|por|para|com|sem|até|dia|entre|que|r\$))$/i;
 function continues(previous, current) {
   if (previous.length < 45) return false; // rótulo/título curto não é linha quebrada
   if (/[.;:!?]$/.test(previous)) return false;
@@ -156,6 +206,9 @@ const OWN_FACT = new RegExp([
   String.raw`^nao\s+(?:sera|serao|e|sao)\s+(?:exigid|cobrad|necessari|obrigatori|aceit|permitid)[a-z]+\s+(?:(?:a|o|as|os)\s+)?(?!para\b|em\b|de\b|por\b|nest|ness|ate\b)[a-z]{3,}`,
 ].join("|"));
 
+export const EXECUTOR = /\b(?:banca|organizador\w*|executor\w*|executad[oa]|execucao|realizacao tecnica)\b/;
+const issuerName = (value) => fold(value).replace(/\s*\([^)]*\)\s*$/, "").replace(/\s+/g, " ").replace(/[.,;\s]+$/, "").trim();
+
 /*
   `adjacentFragment(textoNormalizado, direção)` vem do validador: diz se a
   frase vizinha ("Somente PcD.") governa a cláusula citada.
@@ -237,6 +290,8 @@ export function createEvidence(input, adjacentFragment = () => false) {
       while (stop > 0 && " \t\n.!?;".includes(folded[stop - 1])) stop -= 1;
       if (!stop) break;
       const begin = sentenceStart(stop);
+      // Data sozinha na linha de cima é do evento dela, não deste.
+      if (folded[stop] === "\n" && isDateCell(text.slice(begin, stop).trim())) break;
       if (!governs(folded.slice(begin, stop).trim(), -1)) break;
       start = begin;
     }
@@ -245,6 +300,8 @@ export function createEvidence(input, adjacentFragment = () => false) {
       while (begin < folded.length && " \t\n".includes(folded[begin])) begin += 1;
       if (begin >= folded.length) break;
       const stop = sentenceEnd(begin);
+      // Evento de calendário na linha de baixo abre outra linha do quadro.
+      if (folded[stop] === "\n" && isEventCell(text.slice(begin, stop).trim())) break;
       if (!governs(folded.slice(begin, stop).replace(/[.!?]\s*$/, "").trim(), 1)) break;
       end = stop;
     }
@@ -258,6 +315,9 @@ export function createEvidence(input, adjacentFragment = () => false) {
       // Sem o fragmento de trás, que pode pertencer à frase anterior.
       core: text.slice(sentenceStart(from), end).replace(/\s+/g, " ").trim(),
       stale: isStale(`${lead} ${body}`) || isStale(heading(start)),
+      // Evento e data que o PDF separou e não deu para parear com certeza.
+      unpaired: text.slice(start, end).includes("\n") &&
+        text.slice(start, end).split("\n").some((line) => isDateCell(line.trim())),
     };
   };
 
@@ -338,6 +398,78 @@ export function createEvidence(input, adjacentFragment = () => false) {
         if (needed.every((word) => present.has(word))) found.push(clauseAt(span.start, span.end, false));
       }
       return found;
+    },
+    /*
+      Célula de quadro ("R$ 2.833,21", "22 2 36 4") não diz o que é. Devolve o
+      quadro do cabeçalho até ela, literal, se o cabeçalho tem o assunto.
+    */
+    tableUntil(field, quote) {
+      if (typeof quote !== "string" || !/\d/.test(quote)) return null;
+      const isCell = (line) => line.length <= 60 && !/[.;:!?]$/.test(line);
+      for (const span of occurrences(wordsOf(fold(reflowNotice(quote))).map((word) => word.text))) {
+        let start = lineStart(span.start);
+        let lineEnd = text.indexOf("\n", span.end);
+        if (lineEnd < 0) lineEnd = text.length;
+        if (!text.slice(start, lineEnd).split("\n").every((line) => isCell(line.trim()))) continue;
+        for (let line = previousLine(start); line && isCell(line.text); line = previousLine(line.start)) start = line.start;
+        const table = text.slice(start, lineEnd).replace(/\s+/g, " ").trim();
+        const header = text.slice(start, span.start);
+        if (HEADLINE_TOPIC[field].test(fold(header)) && !isStale(table) && !isStale(heading(start))) return table;
+      }
+      return null;
+    },
+    /*
+      Órgão por duas provas fechadas: é ele quem "torna público" o concurso,
+      ou é uma linha inteira do cabeçalho. Quem o texto apresenta como
+      executor ou banca não entra pelo cabeçalho.
+    */
+    issuer(value) {
+      const name = issuerName(value);
+      if (name.length < 6 || !HEADLINE_TOPIC.orgao.test(name)) return null;
+      const clauses = clausesFrom(occurrences(wordsOf(name).map((word) => word.text)));
+      const preamble = clauses.find((clause) => {
+        const body = fold(clause.text);
+        return !clause.stale && body.replace(/^(?:[ao]s?)\s+/, "").startsWith(name) &&
+          /^\s*(?:[,(-]|torna|faz)/.test(body.replace(/^(?:[ao]s?)\s+/, "").slice(name.length)) &&
+          /\b(?:tornam? public[oa]|faz(?:em)? saber)\b/.test(body) && !/\bnao\s+(?:tornam?|faz)/.test(body);
+      });
+      if (preamble) return preamble.text;
+      if (clauses.some((clause) => EXECUTOR.test(fold(clause.text)))) return null;
+      const header = text.split("\n").slice(0, 12).map((line) => line.trim()).filter(Boolean);
+      const first = header.findIndex((line) => /^edital\b/i.test(line));
+      const lines = header.slice(0, first < 0 ? 12 : first);
+      const lineOf = (part) => lines.find((line) => issuerName(line) === issuerName(part) && !EXECUTOR.test(fold(line)));
+      const whole = lineOf(value);
+      if (whole) return whole;
+      const parts = String(value).split(/\s*[,;]\s*|\s+e\s+(?=[A-ZÀ-Ý])/).filter(Boolean);
+      const found = parts.map(lineOf);
+      return parts.length > 1 && found.every(Boolean) ? found.join(" ") : null;
+    },
+    /*
+      Recorte de um edital longo: as linhas das cláusulas dadas, com as
+      vizinhas que podem governá-las, na ordem e com a grafia do texto. É só
+      contra ele que as conferências caras rodam; o que não está nele não
+      sustenta nada, então um recorte pequeno demais barra, nunca aprova.
+    */
+    excerpt(clauses, neighbours = 3) {
+      const ranges = clauses.map((clause) => {
+        let start = lineStart(clause.start);
+        for (let step = 0; step < neighbours; step += 1) start = previousLine(start)?.start ?? start;
+        let end = clause.end;
+        for (let step = 0; step <= neighbours && end < text.length; step += 1) {
+          while (end < text.length && /\s/.test(text[end])) end += 1;
+          const stop = text.indexOf("\n", end);
+          end = stop < 0 ? text.length : stop;
+        }
+        return [start, end];
+      }).sort((a, b) => a[0] - b[0]);
+      const merged = [];
+      for (const range of ranges) {
+        const last = merged.at(-1);
+        if (last && range[0] <= last[1] + 1) last[1] = Math.max(last[1], range[1]);
+        else merged.push([...range]);
+      }
+      return merged.map(([start, end]) => text.slice(start, end)).join("\n\n");
     },
     /* "versão não oficial"/"minuta" no cabeçalho vale para o texto inteiro. */
     unofficialHeader() {

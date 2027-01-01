@@ -9,6 +9,7 @@ import { handleRequest } from "../worker/worker.js";
 import { ENV, EMPTY } from "./helpers.mjs";
 import { startSite } from "./site.mjs";
 import { A, aOut, B, bOut } from "./fixtures/editais.mjs";
+import { GMI, gmiOut } from "./fixtures/oficiais.mjs";
 
 const require = createRequire(import.meta.url);
 export const api = (await readFile(new URL("../assets/config.js", import.meta.url), "utf8"))
@@ -38,6 +39,7 @@ function fakeGemini(body) {
   if (prompt.includes("Extraia tudo o que ESTÁ")) {
     if (prompt.includes(A.slice(0, 60))) return aOut;
     if (prompt.includes(B.slice(0, 40))) return bOut;
+    if (prompt.includes(GMI.slice(0, 90))) return gmiOut;
     if (prompt.includes("Texto de exemplo preparado")) {
       return { ...exemplo, fontes_manchete: Object.fromEntries(FIELDS.map((f) => [f, exemplo.manchetes[f]?.fonte_trecho ?? null])) };
     }
@@ -48,18 +50,20 @@ function fakeGemini(body) {
   return { encontrado: false, resposta: "Não encontrei.", fonte_trecho: null, pagina: null, lacunas: [], proximo_passo: null, ...(found?.[1] || {}) };
 }
 
-export async function openApp({ browser, site }, { api: mode = "ok", delay = 0, init, ...context } = {}) {
+export async function openApp({ browser, site }, { api: mode = "ok", delay = 0, init, tamper, block, ...context } = {}) {
   const ctx = await browser.newContext({ locale: "pt-BR", viewport: { width: 375, height: 812 }, ...context });
   const page = await ctx.newPage();
   const calls = [];
+  const sent = [];
   const problems = [];
+  if (block) await page.route(block, (route) => route.abort());
   page.on("console", (message) => { if (message.type() === "error") problems.push(message.text()); });
   page.on("pageerror", (error) => problems.push(String(error)));
   if (init) await page.addInitScript(init);
   await page.route(`${api}/**`, async (route) => {
     const request = route.request();
     const path = new URL(request.url()).pathname;
-    if (path !== "/health" && request.method() === "POST") calls.push(path);
+    if (path !== "/health" && request.method() === "POST") { calls.push(path); sent.push(request.postDataJSON()); }
     if (mode === "down") return route.abort();
     const env = { ...ENV, ALLOWED_ORIGINS: new URL(page.url()).origin };
     const response = await handleRequest(new Request(request.url(), {
@@ -71,9 +75,9 @@ export async function openApp({ browser, site }, { api: mode = "ok", delay = 0, 
       if (mode === "quota" && path !== "/health") return new Response("{}", { status: 429 });
       return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(fakeGemini(JSON.parse(init.body))) }] } }] }));
     });
-    return route.fulfill({ status: response.status, headers: Object.fromEntries(response.headers), body: await response.text() });
+    return route.fulfill({ status: response.status, headers: Object.fromEntries(response.headers), body: tamper ? tamper(await response.text()) : await response.text() });
   });
   await page.goto(site.url, { waitUntil: "load" });
   await page.evaluate(() => document.fonts.ready);
-  return { page, ctx, calls, problems };
+  return { page, ctx, calls, sent, problems };
 }
