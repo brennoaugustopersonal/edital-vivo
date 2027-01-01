@@ -18,7 +18,7 @@ The two notices we used run to about 125,000 and 242,000 characters. Deadlines s
 
 - **Analyze.** Paste the text of a notice and get the key facts, deadlines, requirements, documents and next steps.
 - **Ask.** Ask a question in your own words and get a short answer with its source.
-- **See it in the text.** One tap opens the full text with the supporting sentence marked.
+- **See it in the text.** One tap opens the text the app read with the supporting sentence marked. In the prepared demo that text is a labelled summary, not the official PDF; the answer links separately to the official opening notice.
 - **Plan.** Tick off the checklist, print it on one page or share it.
 
 The interface is in Portuguese. English hints turn on when the browser is in another language.

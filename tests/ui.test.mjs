@@ -110,6 +110,8 @@ ui("juiz: exemplo, pergunta ao vivo e frase da fonte em poucos toques", {}, asyn
   assert.match(answer, /Gemini ao vivo/);
   assert.match(answer, /R\$\u00a0110,00/);
   assert.equal(await page.textContent("#answer .source mark"), "R$\u00a0110,00");
+  assert.equal(await page.locator("#answer").getByRole("link", { name: /Conferir na fonte oficial/ }).getAttribute("href"),
+    "https://1394.sousandrade.org.br/publicacoes/1/arquivo");
   assert.deepEqual(calls, ["/api/ask"]);
 
   await page.click("text=Quanto custa a inscrição?");
