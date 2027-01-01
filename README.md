@@ -139,6 +139,7 @@ edital-vivo/
   assets/               UI, audited example data, logic, styles
   worker/               secure Gemini proxy (Cloudflare Worker)
   tests/                smoke, validator, browser and golden-set tests
+  docs/                 hackathon submission text
   _headers              Cloudflare Pages security headers
   README.md
   LICENSE               MIT
