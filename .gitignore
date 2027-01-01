@@ -1,0 +1,20 @@
+# Secrets never enter the repository.
+.dev.vars
+.dev.vars.*
+.env
+.env.*
+!.env.example
+
+# Local Wrangler state/config can contain account details.
+.wrangler/
+worker/wrangler.toml
+
+# Generated deploy copy of the front end.
+dist-front/
+
+# Local operating notes.
+INSTRUCOES-CLOUDFLARE.md
+LIGAR-GEMINI-PASSO-A-PASSO.md
+
+node_modules/
+.DS_Store
