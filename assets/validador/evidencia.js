@@ -799,9 +799,50 @@ function leadFits(lead, question, rest) {
   return /^(?:eu\s+)?(?:posso|pode|consigo|da para)\b[^,]*\bsem\b/.test(asked) && !/\bnao\b/.test(asked);
 }
 
+/*
+  Valor que a pergunta propõe ("é R$ 90?", "são 50 vagas?", "exige superior?").
+  "Sim" só vale se a frase do edital traz esse valor; "Não", se não traz. Vale
+  para toda via que aceite a resposta: dado certo com "Sim" errado engana.
+*/
+const PROPOSED_LEVEL = [
+  [/\bsuperior\b|\bgraduacao\b|\bfaculdade\b/, /\bsuperior\b|\bgraduacao\b|\bbacharel\w*|\blicenciatura\b/],
+  [/\bensino medio\b|\bnivel medio\b/, /\bmedio\b/],
+  [/\bfundamental\b/, /\bfundamental\b/],
+  [/\bgratis\b|\bgratuit[oa]s?\b/, /\bgratis\b|\bgratuit\w*|\bisen\w*/],
+];
+const numbersOf = (value) => (value.match(/\d[\d.,]*/g) || [])
+  .map((number) => number.replace(/[.,]$/, "").replace(/\.(?=\d{3}\b)/g, "").replace(/,00$/, ""));
+export function polarityFits(question, claim, clause) {
+  return polarityVerdict(question, claim, clause) !== false;
+}
+/* true: combina; false: contradiz; null: a pergunta não propõe valor. */
+function polarityVerdict(question, claim, clause) {
+  const [, lead, rest] = String(claim).trim().match(/^(sim|n[ãa]o)[,.;:]\s+([\s\S]+)$/i) || [];
+  if (!lead) return null;
+  const asked = fold(question);
+  const text = fold(clause);
+  const yes = fold(lead) === "sim";
+  const dated = canonicalTokens(question).some((token) => token.startsWith("@d")) ||
+    Object.keys(MONTHS).some((name) => new RegExp(`\\b${name}\\b`).test(asked));
+  if (dated && canonicalTokens(rest).some((token) => token.startsWith("@d"))) return leadFits(fold(lead), question, rest);
+  const given = numbersOf(text);
+  const years = (text.match(/\b(?:19|20)\d{2}\b/g) || []);
+  const letters = licenceLetters(text);
+  const found = [
+    ...numbersOf(asked).map((number) => given.includes(number) || years.includes(number)),
+    ...[...licenceLetters(asked)].map((letter) => letters.has(letter)),
+    ...PROPOSED_LEVEL.filter(([inQuestion]) => inQuestion.test(asked)).map(([, inClause]) => inClause.test(text)),
+  ];
+  if (!found.length || /\b(?:nao|sem|nunca|dispensad[oa]s?)\b/.test(`${asked} ${text}`)) return null;
+  return yes ? found.every(Boolean) : !found.every(Boolean);
+}
+
 export function answersPlainly(question, claim, clause, field) {
   const [, lead, rest] = String(claim).trim().match(/^(?:(sim|n[ãa]o)[,.;:]\s+)?([\s\S]+)$/i) || [];
-  if (!rest || (lead && !leadFits(fold(lead), question, rest))) return false;
+  // Correção ("São 50 vagas?" "Não, são 30"): só se a pergunta não recorta um cargo ou grupo.
+  const corrects = () => fold(lead) !== "sim" && !/\b(?:para|cargo|quem)\b/.test(fold(question)) &&
+    polarityVerdict(question, claim, clause) === true;
+  if (!rest || (lead && !leadFits(fold(lead), question, rest) && !corrects())) return false;
   const text = fold(clause);
   if ((fold(question).match(NARROW) || []).some((word) => !text.includes(word))) return false;
   if (answersWhen(question, rest, clause) ||

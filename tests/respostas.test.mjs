@@ -100,3 +100,54 @@ for (const [question, resposta, clause] of RECUSA) {
     assert.equal(result.fonte_trecho, null);
   });
 }
+
+/* "O texto do edital informa que…" só diz de onde veio; quem prova é o resto. */
+for (const lead of ["O texto do edital informa que ", "O edital diz que ", "Segundo o edital, ", "De acordo com o texto do edital, ",
+  "De acordo com o texto fornecido, ", "Conforme o edital, ", "O texto enviado indica que "]) {
+  test(`atribuição à fonte: ${lead}`, async () => {
+    const quote = "Taxa de inscrição: R$ 110,00.";
+    const good = await ask(GMI, "Quanto custa a inscrição?", { resposta: `${lead}a taxa de inscrição é de R$ 110,00.`, fonte_trecho: quote });
+    assert.equal(good.encontrado, true);
+    assert.equal(good.resposta, "A taxa de inscrição é de R$ 110,00.");
+    for (const bad of ["a taxa de inscrição é de R$ 111,00.", "a taxa de inscrição não é de R$ 110,00.", "a taxa de inscrição é gratuita.", "a taxa de inscrição para PcD é de R$ 110,00."]) {
+      assert.equal((await ask(GMI, "Quanto custa a inscrição?", { resposta: lead + bad, fonte_trecho: quote })).encontrado, false, bad);
+    }
+  });
+}
+test("atribuição: depois do sim ou não, e nunca com ressalva escondida", async () => {
+  const quote = "Prova objetiva: 04/04/2027.";
+  const q = "A prova é em maio, certo?";
+  assert.equal((await ask(GMI, q, { resposta: "Não, segundo o edital, a prova objetiva é em 04/04/2027.", fonte_trecho: quote })).encontrado, true);
+  assert.equal((await ask(GMI, q, { resposta: "Sim, segundo o edital, a prova objetiva é em 04/04/2027.", fonte_trecho: quote })).encontrado, false);
+  for (const lead of ["O edital anterior informa que ", "O edital não informa que ", "Segundo o edital do concurso de Recife, ", "O edital informa que talvez "]) {
+    const r = await ask(GMI, "Quando é a prova objetiva?", { resposta: `${lead}a prova objetiva é em 04/04/2027.`, fonte_trecho: quote });
+    assert.ok(!r.encontrado || r.resposta.startsWith(lead.slice(0, 9)), lead);
+  }
+});
+
+/* Dado certo com "Sim"/"Não" errado engana. Furo achado em produção, 01/01/2027. */
+const PROPOE = [
+  ["A prova é em maio, certo?", "Sim, a prova objetiva é em 04/04/2027.", "Prova objetiva: 04/04/2027.", false],
+  ["A prova é dia 05/04?", "Sim, a prova objetiva é em 04/04/2027.", "Prova objetiva: 04/04/2027.", false],
+  ["A prova é em 2028?", "Sim, a prova objetiva é em 04/04/2027.", "Prova objetiva: 04/04/2027.", false],
+  ["A taxa é R$ 90,00?", "Sim, a taxa de inscrição é R$ 110,00.", "Taxa de inscrição: R$ 110,00.", false],
+  ["A taxa é R$ 110,00?", "Não, a taxa de inscrição é R$ 110,00.", "Taxa de inscrição: R$ 110,00.", false],
+  ["A inscrição é gratuita?", "Sim, a taxa de inscrição é R$ 110,00.", "Taxa de inscrição: R$ 110,00.", false],
+  ["São 50 vagas?", "Sim, são 30 vagas.", "Vagas: 30.", false],
+  ["O salário é 5 mil?", "Sim, o salário é R$ 2.833,21.", "Salário: R$ 2.833,21.", false],
+  ["Exige ensino superior?", "Sim, é exigido ensino médio completo.", "Escolaridade: ensino médio completo.", false],
+  ["Exige CNH A?", "Sim, CNH categoria B.", "Requisito: CNH categoria B.", false],
+  ["Exige ensino superior para Analista?", "Não, é exigido ensino médio completo.", "Escolaridade: ensino médio completo.", false],
+  ["A taxa é R$ 110,00?", "Sim, a taxa de inscrição é R$ 110,00.", "Taxa de inscrição: R$ 110,00.", true],
+  ["A taxa é 110 reais?", "Sim, a taxa de inscrição é R$ 110,00.", "Taxa de inscrição: R$ 110,00.", true],
+  ["A taxa é R$ 90,00?", "Não, a taxa de inscrição é R$ 110,00.", "Taxa de inscrição: R$ 110,00.", true],
+  ["São 50 vagas?", "Não, são 30 vagas.", "Vagas: 30.", true],
+  ["Exige ensino superior?", "Não, é exigido ensino médio completo.", "Escolaridade: ensino médio completo.", true],
+  ["Exige CNH B?", "Sim, CNH categoria B.", "Requisito: CNH categoria B.", true],
+];
+for (const [question, resposta, clause, passa] of PROPOE) {
+  test(`pergunta que propõe valor: ${question} ${resposta} => ${passa ? "aceita" : "recusa"}`, async () => {
+    const result = await ask(`PREFEITURA DE TESTE\nEDITAL Nº 1/2027\n${clause}`, question, { resposta, fonte_trecho: clause });
+    assert.equal(result.encontrado, passa);
+  });
+}

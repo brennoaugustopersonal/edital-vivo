@@ -9,7 +9,7 @@
 */
 
 import {
-  EXECUTOR, createEvidence, directlySupported, answersPlainly, headlineAccepts, isStale, licenceLetters,
+  EXECUTOR, polarityFits, createEvidence, directlySupported, answersPlainly, headlineAccepts, isStale, licenceLetters,
   omittedMarkers, reflowNotice, roleDirectlySupported, sectionAccepts, topicOf, zeroDenies, fold,
 } from "./evidencia.js";
 
@@ -14993,7 +14993,22 @@ function relatedClause(clauses, question) {
   return sameTopic || sharedWord || sharedAcronym ? { texto: clause.text } : null;
 }
 
-export function sanitizeAskResult(result, input, question) {
+/*
+  "O texto do edital informa que…" e "Segundo o edital,…" só dizem de onde a
+  resposta veio. Saem antes da conferência, que julga (e mostra) o resto. Uma
+  ressalva no meio ("o edital anterior", "não informa") não casa e fica.
+*/
+const SOURCE_NAME = String.raw`(?:o|este) (?:(?:texto|trecho) (?:do|deste) edital|texto|trecho|edital)(?: (?:enviado|fornecido|apresentado|informado|colado))?`;
+const ATTRIBUTION = new RegExp(
+  String.raw`^((?:sim|n[ãa]o)[,.]\s+)?(?:(?:segundo|conforme|de acordo com) ${SOURCE_NAME},\s+|${SOURCE_NAME} (?:informa|diz|afirma|indica|estabelece|especifica|define) que\s+)(?=\S)`, "i");
+function withoutAttribution(answer) {
+  if (typeof answer !== "string") return answer;
+  const rest = answer.trim().replace(ATTRIBUTION, (_, polarity) => polarity || "");
+  return rest === answer.trim() ? answer : rest.charAt(0).toUpperCase() + rest.slice(1);
+}
+
+export function sanitizeAskResult(raw, input, question) {
+  const result = { ...raw, resposta: withoutAttribution(raw.resposta) };
   const normalizedInput = normalizeForSourceCheck(input);
   const askedCategory = questionCategory(question);
   const lacunas = sanitizeModelLacunas(result.lacunas, 14, question);
@@ -15026,7 +15041,7 @@ export function sanitizeAskResult(result, input, question) {
   const directField = asksFee ? "taxa_inscricao"
     : asksLicence ? "cnh" : ASK_DIRECT_FIELD[askedCategory];
   const everyClause = (check) => clauses.length > 0 && clauses.every((clause) => check(clause.text));
-  const respostaOk = trechoOk && !stale && (
+  const respostaOk = trechoOk && !stale && polarityFits(question, result.resposta, quote) && (
     (bare === "nao" && everyClause((clause) => zeroDenies(question, clause))) ||
     (keepsMeaning(bare ? question : result.resposta) && (
       (Boolean(directField) && everyClause((clause) =>
