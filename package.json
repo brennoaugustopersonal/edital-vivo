@@ -1,7 +1,7 @@
 {
   "name": "edital-vivo",
   "scripts": {
-    "test": "node tests/smoke.mjs && node tests/worker.test.mjs && node tests/golden-set.mjs && node --check assets/config.js && node --check assets/app.js && node --check assets/data.js && node --check assets/logic.js && node --check worker/worker.js"
+    "test": "node tests/smoke.mjs && node tests/exemplo.test.mjs && node tests/worker.test.mjs && node tests/golden-set.mjs && node --check assets/config.js && node --check assets/app.js && node --check assets/data.js && node --check assets/exemplo.js && node --check assets/logic.js && node --check worker/worker.js"
   },
   "version": "0.1.0",
   "license": "MIT",
