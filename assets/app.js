@@ -8,8 +8,9 @@
   - O Worker lê a chave do secret do servidor e chama o Gemini.
   - Se o Worker/Gemini falhar, a interface avisa e usa fallback rotulado —
     nunca responde sobre um documento diferente do que está indicado.
-  - Respostas do texto de exemplo podem vir de resultado preparado/local
-    (cache da demonstração), sempre rotulado; repetir não chama a API.
+  - A análise do texto de exemplo vem preparada (assets/exemplo.js), sempre
+    rotulada, com botão para rodar ao vivo. As perguntas sugeridas chamam o
+    Gemini; a resposta preparada só entra, rotulada, se a chamada falhar.
 */
 (function () {
   "use strict";
@@ -21,50 +22,10 @@
   const MAX_NOTICE = 120000;
   const MIN_NOTICE = 40;
 
-  /*
-    Texto de exemplo identificado, montado SÓ com dados já registrados da
-    GMI Imperatriz. Não é cópia integral do edital oficial.
-  */
-  const EXAMPLE_TEXT = [
-    "Texto de exemplo preparado a partir dos dados locais registrados da GMI Imperatriz (não é cópia integral do edital oficial).",
-    "Escolaridade: ensino médio completo.",
-    "Taxa de inscrição: R$ 110,00.",
-    "Inscrições: 18/01/2027 a 08/03/2027.",
-    "Prova objetiva: 04/04/2027.",
-  ].join("\n");
-
-  /* Resultado preparado/local das perguntas sugeridas (cache da demo). */
-  const PREPARED_ANSWERS = new Map([
-    [
-      "posso fazer com ensino medio?",
-      {
-        found: true,
-        answer: "Sim. Pelo texto de exemplo, a escolaridade pedida é ensino médio completo.",
-        excerpt: "Escolaridade: ensino médio completo.",
-        next: "Confira documentos e requisitos completos no edital oficial.",
-      },
-    ],
-    [
-      "quanto custa e ate quando sao as inscricoes?",
-      {
-        found: true,
-        answer:
-          "A taxa registrada no texto de exemplo é R$ 110,00 e as inscrições vão de 18/01/2027 a 08/03/2027.",
-        excerpt: "Taxa de inscrição: R$ 110,00. Inscrições: 18/01/2027 a 08/03/2027.",
-        next: "Confirme isenção e data-limite de pagamento no edital oficial.",
-      },
-    ],
-    [
-      "qual e a cor do uniforme?",
-      {
-        found: false,
-        answer:
-          "Não encontrei isso no texto de exemplo. Não vou inventar: essa informação não está no trecho analisado.",
-        excerpt: null,
-        next: "Confira no edital oficial completo ou cole o trecho que trata do uniforme.",
-      },
-    ],
-  ]);
+  const EXAMPLE = window.EDITAL_VIVO_EXEMPLO;
+  const EXAMPLE_TEXT = EXAMPLE.text;
+  const preparedAnswer = (question) =>
+    EXAMPLE.answers[logic.normalize(question).trim()] || null;
 
   function storageGet(key) {
     try {
@@ -124,7 +85,8 @@
       .replaceAll("<", "&lt;")
       .replaceAll(">", "&gt;")
       .replaceAll('"', "&quot;")
-      .replaceAll("'", "&#039;");
+      .replaceAll("'", "&#039;")
+      .replaceAll(/R\$ (?=\d)/g, "R$\u00a0");
   }
 
   function prefersReducedMotion() {
@@ -132,6 +94,12 @@
   }
   function scrollToEl(el) {
     el.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "start" });
+  }
+
+  /* No celular o resultado fica abaixo do formulário: leva a pessoa até ele. */
+  function revealBox(box) {
+    const { top } = box.getBoundingClientRect();
+    if (top < 60 || top > window.innerHeight * 0.45) scrollToEl(box);
   }
 
   function extLink(url, label) {
@@ -146,19 +114,21 @@
     const labels = {
       checking: "Verificando o servidor…",
       /* /health NÃO chama o Gemini: só confirma configuração no servidor. */
-      ok: "Gemini configurado no servidor (health ok; chamada ao vivo não testada)",
-      degraded: "Servidor no ar, Gemini não confirmado — modo local",
-      down: "Servidor não confirmado agora — modo local honesto",
-      local: "Modo local (sem servidor configurado)",
+      ok: "O servidor respondeu e tem o Gemini configurado. A chamada ao Gemini só acontece quando você pergunta ou analisa.",
+      degraded: "Servidor no ar, mas o Gemini não está confirmado: modo local.",
+      down: "O servidor não respondeu agora. Você ainda pode tentar; se falhar, o app avisa.",
+      local: "Modo local: nenhum servidor configurado.",
     };
-    status.textContent = state.healthDetail || labels[state.health] || labels.down;
+    const short = { checking: "Verificando…", ok: "Servidor no ar", degraded: "Modo local", down: "Sem resposta", local: "Modo local" };
+    status.textContent = short[state.health] || short.down;
+    $("#apiDetail").textContent = state.healthDetail || labels[state.health] || labels.down;
     status.dataset.health = state.health;
     if (isLocalMode()) {
       analyzeButton.textContent = "Analisar (extração local)";
       askButton.textContent = "Responder com os dados locais";
     } else {
       analyzeButton.textContent = "Analisar com Gemini";
-      askButton.textContent = "Perguntar ao Gemini com fonte";
+      askButton.textContent = "Perguntar ao Gemini";
     }
   }
 
@@ -180,15 +150,15 @@
       } else if (response.ok && data?.ok && data.geminiConfigured && data.modelAllowed === false) {
         state.health = "degraded";
         state.healthDetail =
-          "Servidor no ar, mas o modelo configurado não está na lista gratuita permitida — modo local";
+          "Servidor no ar, mas o modelo configurado não está na lista gratuita permitida: modo local.";
       } else if (response.ok && data?.ok && data.geminiConfigured) {
         /* modelAllowed ausente: não dá para confirmar, não exagerar. */
         state.health = "degraded";
         state.healthDetail =
-          "Servidor respondeu, mas não confirmou o modelo permitido — modo local";
+          "Servidor respondeu, mas não confirmou o modelo permitido: modo local.";
       } else if (response.ok && data?.ok) {
         state.health = "degraded";
-        state.healthDetail = "Servidor no ar, Gemini não configurado — modo local";
+        state.healthDetail = "Servidor no ar, Gemini não configurado: modo local.";
       } else state.health = "down";
     } catch {
       state.health = "down";
@@ -202,7 +172,7 @@
   function friendlyError(error) {
     if (error?.userCancelled) return "Você cancelou. Nada foi enviado além do que já estava a caminho; pode tentar de novo quando quiser.";
     if (error?.timedOut) return "Demorou demais e eu interrompi a espera. Tente de novo ou use o texto de exemplo.";
-    if (error?.status === 429) return "Limite de uso do nível gratuito atingido agora. Espere um pouco e tente de novo — o exemplo preparado continua funcionando.";
+    if (error?.status === 429) return "Limite de uso do nível gratuito atingido agora. Espere um pouco e tente de novo; o exemplo preparado continua funcionando.";
     if (error?.status === 413) return "O texto é grande demais para esta análise. Cole um trecho menor, com prazos e requisitos.";
     if (error?.status === 400) return "O servidor recusou esse envio. Confira o texto/pergunta e tente de novo.";
     if (error?.status >= 500) return "O servidor falhou agora. Tente de novo em instantes.";
@@ -280,7 +250,7 @@
 
   /* Controles que trocam documento/pergunta ficam inertes durante a espera. */
   const BUSY_SELECTOR =
-    "#askButton,#analyzeButton,#question,#noticeInput,#backToExample,#education,#license,[data-suggested],[data-contest],[data-use-example]";
+    "#askButton,#analyzeButton,#question,#noticeInput,#backToExample,#education,#license,[data-suggested],[data-contest],[data-use-example],[data-ask-contest],[data-run-live]";
   function setBusyControls(disabled) {
     const els = [...document.querySelectorAll(BUSY_SELECTOR)];
     els.forEach((el) => {
@@ -311,10 +281,11 @@
     button.disabled = true;
     box.setAttribute("aria-busy", "true");
     box.innerHTML = `
-      <strong>${escapeHtml(title)}</strong>
+      <h3>${escapeHtml(title)}</h3>
       <ol class="wait-stages">${stages.map((stage, i) => `<li data-stage="${i}" class="${i === 0 ? "active" : ""}">${escapeHtml(stage)}</li>`).join("")}</ol>
       <p class="wait-meta">Tempo decorrido: <span data-elapsed aria-hidden="true">0s</span>
         <button class="button small ghost" type="button" data-cancel>Cancelar</button></p>`;
+    revealBox(box);
     const elapsedEl = box.querySelector("[data-elapsed]");
     const stageEls = [...box.querySelectorAll("[data-stage]")];
     const cancelButton = box.querySelector("[data-cancel]");
@@ -366,7 +337,7 @@
       const captured = currentCapturedDoc();
       const isAnswer = box.id === "answer";
       box.innerHTML = `
-        <strong>Resultado descartado — ${escapeHtml(captured.titleLabel)}</strong>
+        <h3>Resultado descartado</h3>
         ${stampHtml(captured, isAnswer ? "desta resposta" : "deste resultado")}
         <p>O documento mudou durante a espera, então a resposta anterior não foi aplicada ao documento atual. Pergunte/analise de novo sobre o documento indicado.</p>`;
       markBox(isAnswer ? "answer" : "analysis", captured);
@@ -426,8 +397,9 @@
     if (kind === "example") {
       return {
         key: "example",
-        titleLabel: "texto de exemplo identificado (GMI Imperatriz)",
-        stampLabel: "texto de exemplo identificado (GMI Imperatriz)",
+        text: EXAMPLE_TEXT,
+        titleLabel: "texto de exemplo",
+        stampLabel: "exemplo da GMI Imperatriz, resumido do edital",
       };
     }
     if (kind === "pasted") {
@@ -438,6 +410,7 @@
       }
       return {
         key: `pasted:${value.length}:${hash.toString(36)}`,
+        text: value,
         titleLabel: "texto que você colou",
         stampLabel: "texto que você colou",
       };
@@ -445,8 +418,9 @@
     const current = contest || currentContest();
     return {
       key: `contest:${current.id}`,
-      titleLabel: `exemplo local — ${current.shortName}`,
-      stampLabel: `exemplo local — ${current.shortName} (dados locais registrados, não o texto integral do edital)`,
+      text: contestContext(current),
+      titleLabel: current.shortName,
+      stampLabel: `${current.shortName} (dados conferidos, não o texto integral do edital)`,
     };
   }
   function currentCapturedDoc() {
@@ -463,18 +437,22 @@
 
   /* Carimbo visível do documento capturado, logo abaixo do título. */
   function stampHtml(captured, noun) {
-    return `<p class="doc-stamp">Documento ${escapeHtml(noun)}: <strong>${escapeHtml(captured.stampLabel)}</strong></p>`;
+    return `<p class="doc-stamp" data-noun="${escapeHtml(noun)}">Documento: <strong>${escapeHtml(captured.stampLabel)}</strong></p>`;
   }
   function markBox(boxName, captured) {
     state.boxDoc[boxName] = captured.key;
     const box = boxName === "answer" ? $("#answer") : $("#analysisResult");
     if (box) box.dataset.docKey = captured.key;
   }
+  /* Texto de cada documento já exibido: alimenta "Ver no texto". */
+  const sourceTexts = new Map();
   /* Escreve numa caixa já registrando a qual documento ela se refere. */
   function setBox(boxName, html, captured) {
     const box = boxName === "answer" ? $("#answer") : $("#analysisResult");
     box.innerHTML = html;
     markBox(boxName, captured);
+    sourceTexts.set(captured.key, captured.text);
+    $("#announcer").textContent = box.querySelector("h3")?.textContent || "";
     return box;
   }
 
@@ -492,15 +470,15 @@
       {
         name: "answer",
         selector: "#answer",
-        title: `Resposta — ${current.titleLabel}`,
-        body: "A resposta anterior era de outro documento e foi limpa nesta troca. Faça uma pergunta sobre o documento indicado acima.",
+        title: "Nenhuma resposta ainda",
+        body: "Toque numa pergunta ou escreva a sua. Resposta de outro documento não fica aqui.",
         noun: "desta resposta",
       },
       {
         name: "analysis",
         selector: "#analysisResult",
-        title: `Resultado da análise — ${current.titleLabel}`,
-        body: "O resultado anterior era de outro documento e foi limpo nesta troca. Analise um texto para ver um novo resultado; as perguntas estão sobre o documento indicado acima.",
+        title: "Nenhuma análise ainda",
+        body: "Cole um texto e analise, ou use o exemplo. Resultado de outro documento não fica aqui.",
         noun: "deste resultado",
       },
     ];
@@ -512,7 +490,7 @@
       setBox(
         name,
         `
-        <strong>${escapeHtml(title)}</strong>
+        <h3>${escapeHtml(title)}</h3>
         ${stampHtml(current, noun)}
         <p>${escapeHtml(body)}</p>`,
         current
@@ -534,9 +512,9 @@
 
   function updateDocIndicator() {
     const warning = state.doc.dirty
-      ? " — atenção: você alterou o texto e ainda não analisou a nova versão"
+      ? ". Você alterou o texto e ainda não analisou a nova versão."
       : hasUnanalyzedNotice()
-        ? " — atenção: há texto digitado ainda não analisado; as perguntas continuam sobre o documento indicado"
+        ? ". Há texto digitado ainda não analisado; as perguntas continuam sobre o documento indicado."
         : "";
     $("#docIndicatorName").textContent = docName() + warning;
     $("#backToExample").hidden =
@@ -590,7 +568,7 @@
       setBox(
         "analysis",
         `
-        <strong>Texto restaurado, ainda não analisado</strong>
+        <h3>Texto restaurado, ainda não analisado</h3>
         ${stampHtml(captured, "deste resultado")}
         <p>Ele voltou para o campo como rascunho. Clique em “Analisar” para as perguntas passarem a ser sobre ele; até lá, continuam sobre o documento carimbado acima.</p>`,
         captured
@@ -619,29 +597,183 @@
     updateDocIndicator();
   }
 
-  /*
-    Rótulo do trecho conforme a origem CAPTURADA na operação (não a atual):
-    nunca lavar resumo local como edital nem atribuir ao documento errado.
-  */
-  function sourceExcerpt(item, capturedKind) {
-    const kind = capturedKind || state.doc.kind;
-    const label =
-      kind === "contest"
-        ? "Trecho dos dados locais enviados (não é citação do edital oficial)"
-        : kind === "example"
-          ? "Trecho do texto de exemplo"
-          : "Trecho do texto que você colou";
-    const ref = item?.sourceRef || item?.fieldSources || item?.fonte_ref;
-    const refText = ref
-      ? ` <span class="source-ref">Ref.: ${escapeHtml(typeof ref === "string" ? ref : JSON.stringify(ref))}</span>`
-      : "";
-    if (!item?.fonte_trecho && !item?.pagina) {
-      return `<span class="source-excerpt">Fonte: trecho não localizado no texto enviado — confira no edital oficial.${refText}</span>`;
+  /* ---------- fonte por afirmação ---------- */
+  const SOURCE_NAMES = {
+    contest: "Fonte: dados conferidos, não é citação oficial",
+    example: "Fonte: texto de exemplo",
+    pasted: "Fonte: seu texto",
+  };
+  const VALUE_PATTERN =
+    /R\$\s?\d[\d.]*(?:,\d{2})?|\d{1,2}\/\d{1,2}\/\d{2,4}|\d{1,2}º? de [a-zç]+ de \d{4}|\d+(?:\s*\([^)]{3,40}\))?\s+(?:vagas?|anos|dias|horas)/gi;
+
+  /* Passa o marca-texto na parte da frase que sustenta o valor mostrado. */
+  function markEvidence(quote, value) {
+    const text = String(quote);
+    const exact = value ? logic.findQuoteSpan(text, value) : null;
+    const spans = exact
+      ? [exact]
+      : [...text.matchAll(VALUE_PATTERN)].map((match) => ({ start: match.index, end: match.index + match[0].length }));
+    if (!spans.length) return `<mark>${escapeHtml(text)}</mark>`;
+    let html = "";
+    let cursor = 0;
+    for (const { start, end } of spans) {
+      html += `${escapeHtml(text.slice(cursor, start))}<mark>${escapeHtml(text.slice(start, end))}</mark>`;
+      cursor = end;
     }
-    const page = item.pagina ? ` · página ${escapeHtml(item.pagina)}` : "";
-    const quote = item.fonte_trecho ? `<q>${escapeHtml(item.fonte_trecho)}</q>` : "trecho não localizado";
-    return `<span class="source-excerpt">${label}${page}: ${quote}${refText}</span>`;
+    return html + escapeHtml(text.slice(cursor));
   }
+
+  /*
+    A frase do texto enviado, sempre do lado da afirmação. O rótulo segue a
+    origem CAPTURADA na operação, nunca o documento que estiver atual.
+  */
+  function sourceBlock(quote, { kind, page, value } = {}) {
+    if (!quote) {
+      return `<p class="source is-missing">Sem frase de fonte: confira no edital oficial.</p>`;
+    }
+    return `
+      <figure class="source">
+        <blockquote>${markEvidence(quote, value)}</blockquote>
+        <figcaption>
+          <span>${escapeHtml(SOURCE_NAMES[kind] || SOURCE_NAMES.pasted)}${page ? `, página ${escapeHtml(page)}` : ""}</span>
+          <button class="link-button" type="button" data-show-source="${escapeHtml(quote)}" aria-label="Ver no texto: ${escapeHtml(String(quote).slice(0, 80))}">Ver no texto</button>
+        </figcaption>
+      </figure>`;
+  }
+
+  /* Abre o documento daquela caixa com a frase marcada e em vista. */
+  function showSource(button) {
+    const dialog = $("#sourceDialog");
+    const key = button.closest("[data-doc-key]")?.dataset.docKey;
+    const text = sourceTexts.get(key) || "";
+    const span = logic.findQuoteSpan(text, button.dataset.showSource);
+    $("#sourceDialogNote").textContent = span
+      ? "É esta a frase que sustenta a resposta. Leia o que vem antes e depois."
+      : "Não consegui marcar a posição exata; o texto completo está abaixo.";
+    $("#sourceDialogText").innerHTML = span
+      ? `${escapeHtml(text.slice(0, span.start))}<mark>${escapeHtml(text.slice(span.start, span.end))}</mark>${escapeHtml(text.slice(span.end))}`
+      : escapeHtml(text);
+    dialog.showModal();
+    const mark = dialog.querySelector("mark");
+    if (mark) mark.scrollIntoView({ block: "center" });
+    else $("#sourceDialogText").scrollTop = 0;
+    /* <dialog> devolve o foco ao botão que abriu. */
+  }
+  document.addEventListener("click", (event) => {
+    const opener = event.target.closest("[data-show-source]");
+    if (opener) showSource(opener);
+    if (event.target.closest("#sourceDialogClose") || event.target.id === "sourceDialog") {
+      $("#sourceDialog").close();
+    }
+  });
+
+  function gapList(items, title = "O texto não diz") {
+    if (!Array.isArray(items) || !items.length) return "";
+    return `
+      <div class="gaps">
+        <h4>${escapeHtml(title)}</h4>
+        <ul>${items.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ul>
+      </div>`;
+  }
+
+  const FIELDS = [
+    ["orgao", "Órgão"], ["cargo", "Cargo"], ["vagas", "Vagas"],
+    ["remuneracao", "Remuneração"], ["taxa_inscricao", "Taxa"],
+    ["escolaridade", "Escolaridade"], ["cnh", "CNH"],
+  ];
+
+  /* Seção com itens resumidos e, quando o resumo não passou, a frase inteira. */
+  function claimSection(title, key, result, kind, renderClaim, valueOf) {
+    const claims = Array.isArray(result[key]) ? result[key] : [];
+    const literals = (result.trechos_literais || []).filter((item) => item.secao === key);
+    if (!claims.length && !literals.length) return "";
+    return `
+      <section class="result-section">
+        <h4>${escapeHtml(title)}</h4>
+        <ul class="claims">
+          ${claims.map((item) => `
+            <li class="claim">
+              <p class="claim-text">${renderClaim(item)}</p>
+              ${sourceBlock(item.fonte_trecho, { kind, page: item.pagina, value: valueOf(item) })}
+            </li>`).join("")}
+          ${literals.map((item) => `
+            <li class="claim is-literal">
+              <p class="claim-text">${escapeHtml(item.tema)} <span class="tag">frase do edital, sem resumo</span></p>
+              ${sourceBlock(item.texto, { kind, page: item.pagina })}
+            </li>`).join("")}
+        </ul>
+      </section>`;
+  }
+
+  /* Conta só o que está na tela: afirmações, quantas têm frase, lacunas. */
+  function receipt(result) {
+    const heads = FIELDS.filter(([field]) => result[field] || result.manchetes?.[field]?.texto_literal);
+    const items = ["prazos", "requisitos", "documentos", "checklist"].flatMap((key) => result[key] || []);
+    const literals = result.trechos_literais || [];
+    const total = heads.length + items.length + literals.length;
+    const sourced = heads.filter(([field]) => result.manchetes?.[field]?.fonte_trecho).length +
+      items.filter((item) => item.fonte_trecho).length + literals.length;
+    const gaps = (result.lacunas || []).length;
+    return `<p class="receipt"><strong>${sourced} de ${total}</strong> informações com a frase do texto ao lado${gaps ? `, <strong>${gaps}</strong> ${gaps === 1 ? "aviso ou lacuna" : "avisos ou lacunas"}` : ""}.
+      <span class="en" lang="en">${sourced} of ${total} items show their source sentence.</span></p>`;
+  }
+
+  function renderGeminiAnalysis(payload, kind, captured, { prepared = false, seconds = null } = {}) {
+    const result = payload.result || {};
+    const provenance = prepared
+      ? `<p class="prepared-note"><strong>Resultado preparado</strong> do texto de exemplo, para você ver na hora. Não é chamada ao vivo.<span class="en" lang="en">Prepared result so you can look right away. Run it live below.</span></p>`
+      : `<p class="live-note">Gemini ao vivo${seconds ? `, ${seconds} s` : ""}. Modelo: ${escapeHtml(payload.model || "Gemini")}.</p>`;
+    if (result.encontrado === false) {
+      return `
+        <h3>Não achei um edital aqui</h3>
+        ${stampHtml(captured, "deste resultado")}
+        ${provenance}
+        <p>${escapeHtml(result.resumo_simples || "O Gemini não localizou prazos nem requisitos com fonte nesse texto.")}</p>
+        ${gapList(result.lacunas)}`;
+    }
+    const facts = FIELDS.map(([field, label]) => {
+      const head = result.manchetes?.[field];
+      const value = result[field];
+      if (!value && !head?.texto_literal) return "";
+      return `
+        <li class="fact ${value ? "" : "is-literal"}">
+          <p class="fact-label">${escapeHtml(label)}${value ? "" : ` <span class="tag">frase do edital, sem resumo</span>`}</p>
+          ${value ? `<p class="fact-value">${escapeHtml(value)}</p>` : ""}
+          ${sourceBlock(head?.fonte_trecho, { kind, value })}
+        </li>`;
+    }).join("");
+
+    return `
+      <h3>O que este texto diz</h3>
+      ${stampHtml(captured, "deste resultado")}
+      ${provenance}
+      ${result.resumo_simples && result.resumo_conferido !== false ? `<p class="result-summary">${escapeHtml(result.resumo_simples)}</p>` : ""}
+      ${receipt(result)}
+      ${facts ? `<ul class="facts">${facts}</ul>` : ""}
+      ${claimSection("Prazos", "prazos", result, kind, (item) =>
+        `${escapeHtml(item.rotulo)}: <strong>${escapeHtml(item.data || "data não localizada")}</strong>`, (item) => item.data)}
+      ${claimSection("Requisitos", "requisitos", result, kind, (item) => escapeHtml(item.texto), (item) => item.texto)}
+      ${claimSection("Documentos", "documentos", result, kind, (item) => escapeHtml(item.texto), (item) => item.texto)}
+      ${claimSection("O que fazer", "checklist", result, kind, (item) =>
+        `<strong>${escapeHtml(item.titulo)}</strong>. ${escapeHtml(item.detalhe)}`, () => null)}
+      ${gapList(result.alertas, "Atenção")}
+      ${gapList(result.lacunas, "Lacunas e avisos")}
+      <div class="button-row">
+        <button class="button primary" type="button" data-go-ask>Perguntar sobre este texto</button>
+        ${prepared && API_URL && !isLocalMode() ? `<button class="button ghost" type="button" data-run-live>Rodar ao vivo no Gemini</button>` : ""}
+        <button class="button ghost" type="button" data-print-result>Imprimir análise</button>
+      </div>
+      <p class="fine-print">Confira prazos e requisitos no edital oficial antes de pagar ou viajar.</p>`;
+  }
+
+  $("#analysisResult").addEventListener("click", (event) => {
+    if (event.target.closest("[data-go-ask]")) {
+      scrollToEl($("#perguntas"));
+      $("[data-suggested]").focus({ preventScroll: true });
+    }
+    if (event.target.closest("[data-run-live]")) analyze({ live: true });
+    if (event.target.closest("[data-print-result]")) printSheet("analysis");
+  });
 
   function resultList(title, items, renderItem) {
     if (!Array.isArray(items) || !items.length) return "";
@@ -652,71 +784,44 @@
       </div>`;
   }
 
-  function renderGeminiAnalysis(payload, capturedKind, captured) {
-    const result = payload.result || {};
-    if (result.encontrado === false) {
-      return `
-        <strong>Não encontrei um edital utilizável — ${escapeHtml(captured.titleLabel)}</strong>
-        ${stampHtml(captured, "deste resultado")}
-        <p>${escapeHtml(result.resumo_simples || "O Gemini não localizou prazos/requisitos com fonte nesse texto.")}</p>
-        ${resultList("Lacunas — não vou inventar", result.lacunas, (item) => escapeHtml(item))}
-        <p class="fine-print">Cole um trecho maior, com prazos e requisitos, ou use o texto de exemplo.</p>`;
-    }
-    const facts = [
-      ["Órgão", result.orgao],
-      ["Cargo", result.cargo],
-      ["Vagas", result.vagas],
-      ["Remuneração", result.remuneracao],
-      ["Taxa", result.taxa_inscricao],
-      ["Escolaridade", result.escolaridade],
-      ["CNH", result.cnh],
-    ].filter(([, value]) => value);
+  /* Frases de reserva do Worker: não acrescentam nada ao título da lacuna. */
+  const GENERIC_NOTES = new Set([
+    "O trecho enviado não traz essa informação; confira no edital oficial.",
+    "Confira o edital oficial ou cole a parte do texto que trata do assunto.",
+  ]);
 
+  /* Uma pergunta respondida: afirmação, frase, e o que fazer depois. */
+  function renderAnswer(result, { kind, captured, note, sourceUrl, contest }) {
+    const related = !result.encontrado && result.trecho_relacionado?.texto;
+    const notes = (result.lacunas || []).filter((item) => !GENERIC_NOTES.has(item));
+    const nextStep = GENERIC_NOTES.has(result.proximo_passo) ? "" : result.proximo_passo;
     return `
-      <strong>Análise do Gemini — ${escapeHtml(captured.titleLabel)}</strong>
-      ${stampHtml(captured, "deste resultado")}
-      <p>${escapeHtml(result.resumo_simples || "O Gemini não trouxe um resumo utilizável.")}</p>
-      ${facts.length ? `<div class="result-facts">${facts.map(([label, value]) => `
-        <div class="result-fact"><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong>${result.fieldSources?.[label] ? `<small class="field-source">Fonte: ${escapeHtml(result.fieldSources[label])}</small>` : ""}</div>`).join("")}</div>` : ""}
-      <p class="fine-print">Fatos de manchete acima são extração a conferir; prazos, requisitos e checklist abaixo trazem o trecho do texto enviado quando localizado.</p>
-      ${resultList("Prazos", result.prazos, (item) => `
-        <strong>${escapeHtml(item.rotulo)}:</strong> ${escapeHtml(item.data || "data não localizada")}
-        ${sourceExcerpt(item, capturedKind)}`)}
-      ${resultList("Requisitos", result.requisitos, (item) => `
-        ${escapeHtml(item.texto)}${sourceExcerpt(item, capturedKind)}`)}
-      ${resultList("Documentos", result.documentos, (item) => `
-        ${escapeHtml(item.texto)}${sourceExcerpt(item, capturedKind)}`)}
-      ${resultList("Checklist sugerido", result.checklist, (item) => `
-        <strong>${escapeHtml(item.titulo)}</strong> — ${escapeHtml(item.detalhe)}
-        ${sourceExcerpt(item, capturedKind)}`)}
-      ${resultList("Alertas", result.alertas, (item) => escapeHtml(item))}
-      ${resultList("Lacunas — não vou inventar", result.lacunas, (item) => escapeHtml(item))}
-      <p class="fine-print">Modelo: ${escapeHtml(payload.model || "Gemini")}. Confira prazos e requisitos no edital oficial antes de pagar ou viajar.</p>`;
+      <h3>${result.encontrado ? "Resposta" : "Sem resposta confirmada no texto"}</h3>
+      ${stampHtml(captured, "desta resposta")}
+      ${note}
+      ${result.encontrado
+        ? `<p class="answer-text">${escapeHtml(result.resposta)}</p>`
+        : `<p>Nenhuma frase enviada sustenta uma resposta, então o app não chuta. Confira o edital oficial ou cole a parte que trata do assunto.<span class="en" lang="en">No sentence in this text confirms an answer, so the app does not guess.</span></p>`}
+      ${result.encontrado ? sourceBlock(result.fonte_trecho, { kind, page: result.pagina }) : ""}
+      ${related ? `
+        <div class="related">
+          <p><strong>Frase que o Gemini apontou.</strong> Ela não sustenta uma resposta pronta; leia e decida.</p>
+          ${sourceBlock(related, { kind })}
+        </div>` : ""}
+      ${gapList(notes, "Lacunas e avisos")}
+      ${kind === "contest" ? `<p class="fine-print">O Gemini leu os dados conferidos em ${escapeHtml(contest.verifiedAt || "31/12/2026")}, não o edital integral.</p>` : ""}
+      ${nextStep ? `<p><strong>Próximo passo:</strong> ${escapeHtml(nextStep)}</p>` : ""}
+      ${sourceUrl ? `<p>${extLink(sourceUrl, kind === "pasted" ? "Abrir link que você informou" : "Conferir na fonte oficial")}</p>` : ""}`;
   }
 
   function renderLocalAnalysis(input, fallbackMessage = "", captured) {
     const result = logic.analyzeLocally(input);
     return `
       ${fallbackMessage ? `<p class="fallback-note"><strong>Fallback local (não é Gemini):</strong> ${escapeHtml(fallbackMessage)}</p>` : ""}
-      <strong>${result.ok ? "Resultado da extração local" : "Falta o edital"} — ${escapeHtml(captured.titleLabel)}</strong>
+      <h3>${result.ok ? "Extração local, sem Gemini" : "Falta o edital"}</h3>
       ${stampHtml(captured, "deste resultado")}
       <p>${escapeHtml(result.message)}</p>
       ${result.findings ? `<ul>${result.findings.map((finding) => `<li>${escapeHtml(finding)}</li>`).join("")}</ul>` : ""}`;
-  }
-
-  function renderPreparedAnalysis() {
-    return `
-      <p class="prepared-note"><strong>Resultado preparado/local (cache da demonstração)</strong> — montado a partir do texto de exemplo identificado abaixo. Não é uma chamada ao Gemini ao vivo e repetir não consome cota.</p>
-      <strong>Análise — texto de exemplo identificado (GMI Imperatriz)</strong>
-      ${stampHtml(capturedDoc("example"), "deste resultado")}
-      <div class="result-facts">
-        <div class="result-fact"><span>Escolaridade</span><strong>Ensino médio completo</strong></div>
-        <div class="result-fact"><span>Taxa</span><strong>R$ 110,00</strong></div>
-        <div class="result-fact"><span>Inscrições</span><strong>18/01/2027 a 08/03/2027</strong></div>
-        <div class="result-fact"><span>Prova objetiva</span><strong>04/04/2027</strong></div>
-      </div>
-      <span class="source-excerpt">Trecho do texto de exemplo: <q>Escolaridade: ensino médio completo. Taxa de inscrição: R$ 110,00. Inscrições: 18/01/2027 a 08/03/2027. Prova objetiva: 04/04/2027.</q></span>
-      <p class="fine-print">Agora toque numa pergunta sugerida em “Perguntas” — inclusive a que não tem resposta — ou escreva uma pergunta nova para chamar o Gemini ao vivo sobre este texto.</p>`;
   }
 
   /* ---------- cards de edital (seleção exclusiva, foco preservado) ---------- */
@@ -732,7 +837,7 @@
         return `
           <button class="contest-card" type="button" role="radio" aria-checked="${selected}"
             tabindex="${selected ? "0" : "-1"}" data-contest="${contest.id}"
-            aria-label="Selecionar exemplo ${escapeHtml(contest.shortName)} — ${escapeHtml(contest.role)}, ${escapeHtml(contest.location)}">
+            aria-label="Selecionar exemplo ${escapeHtml(contest.shortName)}, ${escapeHtml(contest.role)}, ${escapeHtml(contest.location)}">
             <span class="contest-top">
               <span class="badge">${escapeHtml(contest.board)}</span>
               <span>${escapeHtml(contest.notice)}</span>
@@ -745,7 +850,7 @@
               <span>Taxa ${escapeHtml(contest.fee)}</span>
               <span>${escapeHtml(provaFact(contest))}</span>
             </span>
-            <span class="selected-mark" ${selected ? "" : "hidden"}>✓ Exemplo selecionado</span>
+            <span class="selected-mark" ${selected ? "" : "hidden"}>Selecionado</span>
           </button>`;
       })
       .join("");
@@ -770,7 +875,7 @@
   function selectContest(id, { scroll }) {
     if (state.busy) return;
     if (id === state.contestId) {
-      if (scroll) scrollToEl($(".detail-section"));
+      if (scroll) scrollToEl($("#detail"));
       return;
     }
     state.contestId = id;
@@ -793,13 +898,13 @@
     renderDetail();
     renderPlan();
     renderFaq();
-    if (scroll) scrollToEl($(".detail-section"));
+    if (scroll) scrollToEl($("#detail"));
   }
 
   function renderDetail() {
     const contest = currentContest();
     $("#detailKicker").textContent = `${contest.notice} · ${contest.board}`;
-    $("#detailTitle").textContent = `${contest.title} — ${contest.role}`;
+    $("#detailTitle").textContent = `${contest.title}: ${contest.role}`;
     $("#detailSummary").textContent = contest.summary;
 
     const fs = contest.fieldSources || {};
@@ -812,14 +917,14 @@
     $("#statGrid").innerHTML = stats
       .map(
         ([label, value, note, source]) => `
-          <div class="stat"><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong><small>${escapeHtml(note)}</small>${source ? `<small class="field-source">Fonte: ${escapeHtml(source)}</small>` : ""}</div>`
+          <div class="stat"><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong><small>${escapeHtml(note)}</small>${source ? `<cite class="field-source">${escapeHtml(source)}</cite>` : ""}</div>`
       )
       .join("");
 
     $("#timeline").innerHTML = contest.dates
       .map(
         (date) => `
-          <li><time>${escapeHtml(date.display)}</time><div><strong>${escapeHtml(date.label)}</strong><p>${escapeHtml(date.detail)}</p>${date.sourceRef ? `<small class="field-source">Fonte: ${escapeHtml(date.sourceRef)}</small>` : ""}</div></li>`
+          <li><time>${escapeHtml(date.display)}</time><div><strong>${escapeHtml(date.label)}</strong><p>${escapeHtml(date.detail)}</p>${date.sourceRef ? `<cite class="field-source">${escapeHtml(date.sourceRef)}</cite>` : ""}</div></li>`
       )
       .join("");
 
@@ -827,7 +932,7 @@
       .map((item) => `<li>${escapeHtml(item)}</li>`)
       .join("");
 
-    $("#gapBox").innerHTML = `<strong>Não vou inventar:</strong><ul>${contest.gaps
+    $("#gapBox").innerHTML = `<strong>O edital não diz, e o app não inventa:</strong><ul>${contest.gaps
       .map((gap) => `<li>${escapeHtml(gap)}</li>`)
       .join("")}</ul>`;
 
@@ -835,27 +940,16 @@
       `Dados conferidos em ${contest.verifiedAt || contest.updatedAt || "data não registrada"} contra o edital de abertura. Use os links oficiais para confirmar retificações, documentos e prazos antes de qualquer decisão.`;
     $("#sourceLinks").innerHTML = contest.sources
       .map((source) => extLink(source.url, source.label))
-      .join("");
+      .join("") + `<button class="button primary" type="button" data-ask-contest>Perguntar sobre este edital</button>`;
 
-    /* Trechos literais conferidos + sourceRef, de forma discreta (details). */
-    let excerptsBox = $("#sourceExcerpts");
-    if (!excerptsBox) {
-      excerptsBox = document.createElement("div");
-      excerptsBox.id = "sourceExcerpts";
-      excerptsBox.className = "source-excerpts";
-      $(".source-panel").appendChild(excerptsBox);
-    }
+    /* Trechos literais conferidos, com página/item. */
+    const excerptsBox = $("#sourceExcerpts");
     const excerpts = contest.exampleExcerpts || [];
     excerptsBox.innerHTML = excerpts.length
-      ? `<details>
-          <summary>Trechos conferidos do edital oficial (${excerpts.length})</summary>
-          <ul>${excerpts
-            .map(
-              (item) =>
-                `<li><q>${escapeHtml(item.excerpt || item.text || "")}</q>${item.sourceRef ? ` <small class="field-source">Fonte: ${escapeHtml(item.sourceRef)}</small>` : ""}</li>`
-            )
-            .join("")}</ul>
-        </details>`
+      ? `<ul class="excerpts">${excerpts
+            .map((item) => `
+              <li><blockquote><mark>${escapeHtml(item.excerpt || item.text || "")}</mark></blockquote>${item.sourceRef ? `<cite class="field-source">${escapeHtml(item.sourceRef)}</cite>` : ""}</li>`)
+            .join("")}</ul>`
       : "";
   }
 
@@ -868,6 +962,7 @@
     const wrap = $("#progressBarWrap");
     wrap.setAttribute("aria-valuenow", String(percent));
     wrap.setAttribute("aria-valuetext", `${done} de ${items.length} itens concluídos (${percent}%)`);
+    renderPlanDone(items, Boolean(items.length) && done === items.length);
     if (announce) {
       $("#progressAnnounce").textContent =
         done === items.length && items.length
@@ -876,10 +971,104 @@
     }
   }
 
+  /* 100%: o plano muda de "o que falta" para "o que vem agora". */
+  function renderPlanDone(items, complete) {
+    const contest = currentContest();
+    const panel = $("#planDone");
+    $("#checklistCard").classList.toggle("is-complete", complete);
+    panel.hidden = !complete;
+    if (!complete) {
+      panel.innerHTML = "";
+      return;
+    }
+    const prova = logic.findDateByType(contest, "prova");
+    panel.innerHTML = `
+      <p class="plan-done-title">Plano completo</p>
+      <p>Você marcou os ${items.length} itens. ${prova ? `Agora é estudar para a prova de ${escapeHtml(prova.display)} e` : "Agora é"} rever a fonte oficial toda semana: uma retificação pode mudar prazo ou regra.</p>
+      <p>${extLink(contest.sources[0].url, "Ver retificações na fonte oficial")}</p>`;
+  }
+
+  /* ---------- imprimir e compartilhar ---------- */
+  function currentPlan() {
+    const contest = currentContest();
+    const profile = { education: state.education, license: state.license };
+    const keyPrefix = `${contest.id}:${state.education}:${state.license}:`;
+    return {
+      contest,
+      verdict: logic.evaluateProfile(contest, profile),
+      items: logic.buildChecklist(contest, profile),
+      isDone: (item) => Boolean(state.checked[keyPrefix + item.id]),
+    };
+  }
+
+  function planSheetHtml() {
+    const { contest, verdict, items, isDone } = currentPlan();
+    return `
+      <h1>${escapeHtml(contest.title)}</h1>
+      <p>${escapeHtml(contest.role)}. ${escapeHtml(contest.notice)}, ${escapeHtml(contest.board)}.</p>
+      <p><strong>${escapeHtml(verdict.title)}</strong> ${escapeHtml(verdict.message)}</p>
+      <h2>Prazos</h2>
+      <ul>${contest.dates.map((date) => `<li><strong>${escapeHtml(date.label)}: ${escapeHtml(date.display)}</strong><br>${escapeHtml(date.sourceRef || "")}</li>`).join("")}</ul>
+      <h2>Checklist</h2>
+      <ul class="print-checks">${items.map((item) => `<li>${isDone(item) ? "☑" : "☐"} <strong>${escapeHtml(item.title)}</strong><br>${escapeHtml(item.detail)}</li>`).join("")}</ul>
+      <h2>O edital não diz</h2>
+      <ul>${contest.gaps.map((gap) => `<li>${escapeHtml(gap)}</li>`).join("")}</ul>
+      <p>Fonte oficial: ${escapeHtml(contest.sources[0].url)}</p>
+      <p>Dados conferidos em ${escapeHtml(contest.verifiedAt)}. Retificações podem mudar tudo: o edital oficial prevalece. Feito no Edital Vivo.</p>`;
+  }
+
+  /* Ctrl+P também sai certo: a folha é montada no beforeprint. */
+  let printTarget = "plan";
+  function fillPrintSheet() {
+    if (printTarget === "analysis") {
+      const clone = $("#analysisResult").cloneNode(true);
+      clone.querySelectorAll("button, .en").forEach((el) => el.remove());
+      $("#printSheet").innerHTML = `<h1>Análise do edital</h1>${clone.innerHTML}`;
+    } else $("#printSheet").innerHTML = planSheetHtml();
+  }
+  function printSheet(target) {
+    printTarget = target;
+    fillPrintSheet();
+    window.print();
+  }
+  window.addEventListener("beforeprint", fillPrintSheet);
+  window.addEventListener("afterprint", () => {
+    printTarget = "plan";
+    $("#printSheet").innerHTML = "";
+  });
+  $("#printPlan").addEventListener("click", () => printSheet("plan"));
+
+  $("#sharePlan").addEventListener("click", async () => {
+    const { contest, items, isDone } = currentPlan();
+    const appUrl = /^https:/.test(window.location.origin) ? `${window.location.origin}/` : "";
+    const text = logic.planText(contest, items, isDone, appUrl);
+    const status = $("#shareStatus");
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: `Plano: ${contest.title}`, text });
+        status.textContent = "Plano compartilhado.";
+        return;
+      } catch (error) {
+        if (error?.name === "AbortError") {
+          status.textContent = "Compartilhamento cancelado.";
+          return;
+        }
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(text);
+      status.textContent = "Plano copiado. Cole no WhatsApp, no e-mail ou nas suas notas.";
+    } catch {
+      status.textContent = "O navegador não deixou copiar. Use “Imprimir plano” e salve em PDF.";
+    }
+  });
+
   function renderPlan() {
     const contest = currentContest();
     const profile = { education: state.education, license: state.license };
     const verdict = logic.evaluateProfile(contest, profile);
+    $("#planContest").textContent = contest.shortName;
+    $("#shareStatus").textContent = "";
     const verdictBox = $("#verdict");
     verdictBox.className = `verdict ${verdict.status === "ok" ? "" : verdict.status}`;
     verdictBox.innerHTML = `<strong>${escapeHtml(verdict.title)}</strong><p>${escapeHtml(verdict.message)}</p>`;
@@ -960,8 +1149,7 @@
   });
 
   /* ---------- exemplo / voltar ---------- */
-  function useExample({ scroll = true } = {}) {
-    if (state.busy) return;
+  function loadExample() {
     stashUnanalyzedDraft();
     noticeInput.value = EXAMPLE_TEXT;
     state.pendingSourceUrl = null;
@@ -969,20 +1157,24 @@
     updateCounters();
     /* Resposta de outro documento não fica sob o indicador do exemplo. */
     clearStaleBoxes({ restore: false });
-    const captured = currentCapturedDoc();
-    setBox(
+  }
+  /* Um toque: carrega o texto identificado e já mostra a análise preparada. */
+  function useExample() {
+    if (state.busy) return;
+    loadExample();
+    showPreparedAnalysis();
+    const box = $("#analysisResult");
+    scrollToEl(box);
+    box.focus({ preventScroll: true });
+  }
+  function showPreparedAnalysis() {
+    const captured = capturedDoc("example");
+    const box = setBox(
       "analysis",
-      `
-      <strong>Texto de exemplo carregado — GMI Imperatriz (identificado)</strong>
-      ${stampHtml(captured, "deste resultado")}
-      <p>Ele foi montado só com dados registrados da GMI Imperatriz e não é cópia integral do edital. Clique em “Analisar” para ver o resultado preparado, ou vá às perguntas sugeridas.</p>`,
+      renderGeminiAnalysis({ result: EXAMPLE.analysis }, "example", captured, { prepared: true }),
       captured
     );
-    attachRestoreDraft($("#analysisResult"));
-    if (scroll) {
-      scrollToEl($("#analisar"));
-      $("#analyzeButton").focus({ preventScroll: true });
-    }
+    attachRestoreDraft(box);
   }
   document.querySelectorAll("[data-use-example]").forEach((button) => {
     button.addEventListener("click", () => useExample());
@@ -1001,7 +1193,7 @@
     setBox(
       "answer",
       `
-      <strong>Voltamos ao edital de exemplo — ${escapeHtml(currentContest().shortName)}</strong>
+      <h3>Voltamos ao edital de exemplo</h3>
       ${stampHtml(captured, "desta resposta")}
       <p>Perguntando sobre: ${escapeHtml(docName())}. O documento das perguntas voltou ao exemplo local e o link pareado foi limpo.${state.preservedDraft ? " Seu texto digitado e não analisado foi guardado e pode ser restaurado abaixo." : ""}</p>`,
       captured
@@ -1013,78 +1205,50 @@
     indicator.focus({ preventScroll: true });
   });
 
-  /* ---------- perguntas sugeridas (cache rotulado) ---------- */
-  function renderPreparedAnswer(question, prepared) {
-    const captured = capturedDoc("example");
-    const answerBox = setBox(
-      "answer",
-      `
-      <p class="prepared-note"><strong>Resultado preparado/local (cache da demonstração)</strong> — resposta pronta sobre o texto de exemplo identificado. Não é Gemini ao vivo e não consumiu cota.</p>
-      <strong>${prepared.found ? "Resposta" : "Não encontrei"} — texto de exemplo identificado (GMI Imperatriz)</strong>
-      ${stampHtml(captured, "desta resposta")}
-      <p>${escapeHtml(prepared.answer)}</p>
-      ${prepared.excerpt ? `<span class="source-excerpt">Trecho do texto de exemplo: <q>${escapeHtml(prepared.excerpt)}</q></span>` : `<span class="source-excerpt">Fonte: nenhum trecho do texto de exemplo responde a isso — lacuna declarada.</span>`}
-      <p><strong>Próximo passo:</strong> ${escapeHtml(prepared.next)}</p>`,
-      captured
-    );
-    if (API_URL) {
-      attachRetry(answerBox, "Perguntar ao Gemini ao vivo sobre este texto", () => {
-        if (!questionInput.value.trim() || questionInput.value.trim() === question) {
-          questionInput.value = question;
-          updateCounters();
-        }
-        askLive(question);
-      });
-    }
-  }
-
+  /* ---------- perguntas sugeridas (ao vivo, com reserva rotulada) ---------- */
   document.querySelectorAll("[data-suggested]").forEach((button) => {
-    button.addEventListener("click", () => {
+    button.addEventListener("click", async () => {
       if (state.busy) return;
       const question = button.dataset.suggested;
       /* Não apagar pergunta digitada: só preenche o campo se estiver vazio/igual. */
       const typedQuestion = questionInput.value.trim();
-      const preservedQuestion = Boolean(typedQuestion) && typedQuestion !== question;
+      const isSuggestion = [...document.querySelectorAll("[data-suggested]")]
+        .some((chip) => chip.dataset.suggested === typedQuestion);
+      const preservedQuestion = Boolean(typedQuestion) && !isSuggestion;
       if (!preservedQuestion) questionInput.value = question;
       updateCounters();
-      const finishChip = () => {
-        if (preservedQuestion) {
-          const note = document.createElement("p");
-          note.className = "fine-print";
-          note.textContent =
-            "Sua pergunta digitada foi mantida no campo acima; esta resposta é da pergunta sugerida que você tocou.";
-          $("#answer").appendChild(note);
-        }
-        attachRestoreDraft($("#answer"));
-      };
-      if (state.doc.kind === "pasted" && !state.doc.dirty) {
-        /* Documento do usuário: nunca responder com o cache do exemplo. */
-        askLive(question);
+      if (state.doc.dirty || (state.doc.kind === "pasted" && hasUnanalyzedNotice())) {
+        showUnanalyzedWarning();
         return;
       }
-      if (state.doc.dirty) {
-        const captured = currentCapturedDoc();
-        setBox(
-          "answer",
-          `
-          <strong>Você alterou o texto e ainda não analisou a nova versão — ${escapeHtml(captured.titleLabel)}</strong>
-          ${stampHtml(captured, "desta resposta")}
-          <p>Para não responder pelo documento errado, clique em “Analisar” com o texto novo ou em “Voltar ao edital de exemplo”. Nenhuma chamada foi feita.</p>`,
-          captured
-        );
-        finishChip();
-        return;
+      /* O exemplo da GMI tem um texto identificado: é sobre ele que se pergunta. */
+      if (state.doc.kind === "contest" && state.contestId === "gmi") loadExample();
+      await askLive(question);
+      if (preservedQuestion) {
+        const note = document.createElement("p");
+        note.className = "fine-print";
+        note.textContent =
+          "Sua pergunta digitada continua no campo; esta resposta é da pergunta sugerida que você tocou.";
+        $("#answer").appendChild(note);
       }
-      /* Garante que o documento é o texto de exemplo identificado
-         (useExample guarda antes qualquer rascunho não analisado). */
-      if (state.doc.kind !== "example") useExample({ scroll: false });
-      const prepared = PREPARED_ANSWERS.get(logic.normalize(question).trim());
-      if (prepared) {
-        renderPreparedAnswer(question, prepared);
-        finishChip();
-      } else askLive(question);
+      attachRestoreDraft($("#answer"));
     });
   });
+
+  function showUnanalyzedWarning() {
+    const captured = currentCapturedDoc();
+    setBox(
+      "answer",
+      `
+      <h3>Há texto ainda não analisado</h3>
+      ${stampHtml(captured, "desta resposta")}
+      <p>Para não responder pelo documento errado, clique em “Analisar” com o texto novo ou em “Voltar ao edital de exemplo” (seu rascunho fica guardado). Nenhuma chamada foi feita.</p>`,
+      captured
+    );
+  }
+
+  /* Repetir a mesma pergunta no mesmo documento não gasta cota de novo. */
+  const answeredLive = new Map();
 
   /* ---------- perguntar (ao vivo / fallback honesto) ---------- */
   async function askLive(question) {
@@ -1100,15 +1264,21 @@
       kind === "contest" ? contest.sources[0].url : state.doc.sourceUrl;
     /* Título e carimbo nomeiam ESTE documento capturado, não o atual. */
     const captured = capturedDoc(kind, contest, docText);
+    const cacheKey = `${captured.key}|${logic.normalize(question).trim()}`;
+    const show = (payload, note) =>
+      setBox("answer", renderAnswer(payload.result || {}, { kind, captured, note, sourceUrl, contest }), captured);
 
     const renderLocalFallback = (message) => {
-      if (kind === "contest") {
+      const prepared = kind === "example" ? preparedAnswer(question) : null;
+      if (prepared) {
+        show({ result: prepared }, `<p class="prepared-note"><strong>Resposta preparada</strong>, não é Gemini ao vivo. ${escapeHtml(message)}</p>`);
+      } else if (kind === "contest") {
         const answer = logic.answerQuestion(contest, question);
         setBox(
           "answer",
           `
           <p class="fallback-note"><strong>Fallback local:</strong> ${escapeHtml(message)}</p>
-          <strong>Resposta com dados locais registrados — ${escapeHtml(captured.titleLabel)}</strong>
+          <h3>Resposta com dados locais registrados</h3>
           ${stampHtml(captured, "desta resposta")}
           <p>${escapeHtml(answer)}</p>
           <p>${extLink(contest.sources[0].url, "Conferir na fonte oficial")}</p>`,
@@ -1119,7 +1289,7 @@
         setBox(
           "answer",
           `
-          <strong>Sem resposta agora — ${escapeHtml(captured.titleLabel)}</strong>
+          <h3>Sem resposta agora</h3>
           ${stampHtml(captured, "desta resposta")}
           <p class="fallback-note"><strong>Não consegui responder sobre ${escapeHtml(captured.titleLabel)} agora.</strong> ${escapeHtml(message)}</p>
           <p>Não vou usar dados de outro edital para fingir resposta. Tente de novo ou use as perguntas sugeridas do exemplo.</p>`,
@@ -1138,6 +1308,13 @@
       return;
     }
 
+    if (answeredLive.has(cacheKey)) {
+      show(answeredLive.get(cacheKey), `<p class="live-note">Resposta do Gemini já obtida nesta visita. Nenhuma chamada nova.</p>`);
+      revealBox(answerBox);
+      return;
+    }
+
+    const started = performance.now();
     const token = beginOperation({ kind, contestId: contest.id, text: docText, sourceUrl, question });
     markBox("answer", captured);
     try {
@@ -1145,28 +1322,14 @@
         box: answerBox,
         button,
         token,
-        title: `Perguntando ao Gemini sobre ${captured.titleLabel}…`,
-        stages: ["Enviando pergunta e documento", "Gemini lendo o texto", "Conferindo trecho-fonte ou lacuna"],
+        title: "Perguntando ao Gemini…",
+        stages: ["Enviando pergunta e documento", "Gemini lendo o texto", "Servidor conferindo a frase citada"],
         run: (controller) =>
           postJson("/api/ask", { input, question, sourceUrl }, controller.signal),
       });
-      const result = payload.result || {};
-      const heading = result.encontrado
-        ? `Resposta do Gemini — ${captured.titleLabel}`
-        : `Não encontrei — ${captured.titleLabel}`;
-      setBox(
-        "answer",
-        `
-        <strong>${escapeHtml(heading)}</strong>
-        ${stampHtml(captured, "desta resposta")}
-        ${kind === "contest" ? `<p class="fine-print">Atenção: o Gemini leu os dados locais registrados em ${escapeHtml(contest.verifiedAt || "31/12/2026")}, não o edital integral. O trecho abaixo é desses dados, não citação oficial.</p>` : ""}
-        <p>${escapeHtml(result.resposta || "O Gemini não trouxe uma resposta utilizável.")}</p>
-        ${sourceExcerpt(result, kind)}
-        ${resultList("Lacunas", result.lacunas, (item) => escapeHtml(item))}
-        ${result.proximo_passo ? `<p><strong>Próximo passo:</strong> ${escapeHtml(result.proximo_passo)}</p>` : ""}
-        ${sourceUrl ? `<p>${extLink(sourceUrl, kind === "pasted" ? "Abrir link que você informou" : "Conferir na fonte oficial")}</p>` : ""}`,
-        captured
-      );
+      answeredLive.set(cacheKey, payload);
+      const seconds = ((performance.now() - started) / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 1 });
+      show(payload, `<p class="live-note">Gemini ao vivo, ${seconds} s.</p>`);
     } catch (error) {
       if (error?.obsolete) {
         discardObsolete(answerBox);
@@ -1186,7 +1349,7 @@
       setBox(
         "answer",
         `
-        <strong>Escreva uma pergunta primeiro — ${escapeHtml(captured.titleLabel)}</strong>
+        <h3>Escreva uma pergunta primeiro</h3>
         ${stampHtml(captured, "desta resposta")}
         <p>Ex.: “Quanto custa?” ou toque numa pergunta sugerida. Nenhuma chamada foi feita.</p>`,
         captured
@@ -1196,30 +1359,14 @@
     }
     if (state.busy) return;
     if (state.doc.dirty || hasUnanalyzedNotice()) {
-      const captured = currentCapturedDoc();
-      setBox(
-        "answer",
-        `
-        <strong>Há texto digitado ainda não analisado — ${escapeHtml(captured.titleLabel)}</strong>
-        ${stampHtml(captured, "desta resposta")}
-        <p>Para não responder pelo documento errado, clique em “Analisar” com o texto novo ou em “Voltar ao edital de exemplo” (seu rascunho é guardado para restaurar). Nenhuma chamada foi feita.</p>`,
-        captured
-      );
+      showUnanalyzedWarning();
       return;
-    }
-    /* Repetir pergunta sugerida do exemplo usa o cache: zero chamada nova. */
-    if (state.doc.kind === "example") {
-      const prepared = PREPARED_ANSWERS.get(logic.normalize(question).trim());
-      if (prepared) {
-        renderPreparedAnswer(question, prepared);
-        return;
-      }
     }
     askLive(question);
   });
 
   /* ---------- analisar ---------- */
-  async function analyze() {
+  async function analyze({ live = false } = {}) {
     if (state.busy) return;
     const input = noticeInput.value.trim();
     const resultBox = $("#analysisResult");
@@ -1234,7 +1381,7 @@
       setBox(
         "analysis",
         `
-        <strong>Cole um texto ou use o exemplo — ${escapeHtml(captured.titleLabel)}</strong>
+        <h3>Cole um texto ou use o exemplo</h3>
         ${stampHtml(captured, "deste resultado")}
         <p>Nenhuma chamada foi feita. O botão “Usar texto de exemplo” carrega um trecho identificado da GMI Imperatriz.</p>`,
         captured
@@ -1250,7 +1397,7 @@
       setBox(
         "analysis",
         `
-        <strong>Link recebido, mas ainda não baixado — ${escapeHtml(captured.titleLabel)}</strong>
+        <h3>Link recebido, mas ainda não baixado</h3>
         ${stampHtml(captured, "deste resultado")}
         <p>Por segurança, esta versão não busca URL automaticamente. Abra a fonte oficial, copie o texto do edital e cole aqui: o link fica pareado apenas com esse próximo texto. As perguntas continuam sobre: ${escapeHtml(docName())}.</p>
         <p>${extLink(input, "Abrir link informado")}</p>`,
@@ -1259,13 +1406,12 @@
       return;
     }
 
-    if (input === EXAMPLE_TEXT) {
-      state.pendingSourceUrl = null;
-      setDoc({ kind: "example", text: EXAMPLE_TEXT, sourceUrl: null });
-      /* Resposta de outro documento não fica sob o indicador do exemplo. */
-      clearStaleBoxes({ restore: false });
-      setBox("analysis", renderPreparedAnalysis(), capturedDoc("example"));
-      attachRestoreDraft(resultBox);
+    /* O exemplo mostra o resultado preparado; "Rodar ao vivo" chama o Gemini. */
+    const kind = input === EXAMPLE_TEXT ? "example" : "pasted";
+    if (kind === "example" && !live) {
+      loadExample();
+      showPreparedAnalysis();
+      revealBox(resultBox);
       return;
     }
 
@@ -1274,7 +1420,7 @@
       setBox(
         "analysis",
         `
-        <strong>Texto curto demais para analisar — ${escapeHtml(captured.titleLabel)}</strong>
+        <h3>Texto curto demais para analisar</h3>
         ${stampHtml(captured, "deste resultado")}
         <p>Cole um trecho maior (pelo menos ${MIN_NOTICE} caracteres), com prazos e requisitos. Nenhuma chamada foi feita.</p>`,
         captured
@@ -1286,9 +1432,9 @@
     const previousDoc = { ...state.doc };
     const pairedSourceUrl = state.pendingSourceUrl;
     state.pendingSourceUrl = null;
-    const captured = capturedDoc("pasted", null, input);
+    const captured = capturedDoc(kind, null, input);
     setDoc({
-      kind: "pasted",
+      kind,
       text: input,
       sourceUrl: pairedSourceUrl,
       note: "análise em andamento",
@@ -1301,7 +1447,7 @@
     clearStaleBoxes();
 
     if (!API_URL || isLocalMode()) {
-      setDoc({ kind: "pasted", text: input, sourceUrl: pairedSourceUrl, note: "extração local" });
+      setDoc({ kind, text: input, sourceUrl: pairedSourceUrl, note: "extração local" });
       setBox(
         "analysis",
         renderLocalAnalysis(
@@ -1316,16 +1462,17 @@
       return;
     }
 
+    const started = performance.now();
     const profile = { education: state.education, license: state.license };
-    const token = beginOperation({ kind: "pasted", text: input, sourceUrl: pairedSourceUrl });
+    const token = beginOperation({ kind, text: input, sourceUrl: pairedSourceUrl });
     markBox("analysis", captured);
     try {
       const payload = await runWithWait({
         box: resultBox,
         button,
         token,
-        title: `Analisando ${captured.titleLabel} com Gemini…`,
-        stages: ["Enviando o texto", "Gemini lendo o edital", "Montando prazos, requisitos e checklist com fonte"],
+        title: "Gemini lendo o edital…",
+        stages: ["Enviando o texto", "Gemini lendo o edital", "Servidor conferindo cada frase citada"],
         run: (controller) =>
           postJson(
             "/api/analyze",
@@ -1333,8 +1480,10 @@
             controller.signal
           ),
       });
-      setDoc({ kind: "pasted", text: input, sourceUrl: pairedSourceUrl });
-      setBox("analysis", renderGeminiAnalysis(payload, "pasted", captured), captured);
+      setDoc({ kind, text: input, sourceUrl: pairedSourceUrl });
+      setBox("analysis", renderGeminiAnalysis(payload, kind, captured, {
+        seconds: ((performance.now() - started) / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 1 }),
+      }), captured);
     } catch (error) {
       if (error?.obsolete) {
         discardObsolete(resultBox);
@@ -1351,18 +1500,25 @@
         setBox(
           "analysis",
           `
-          <strong>Análise cancelada — ${escapeHtml(previousCaptured.titleLabel)}</strong>
+          <h3>Análise cancelada</h3>
           ${stampHtml(previousCaptured, "deste resultado")}
           <p>${escapeHtml(friendlyError(error))} As perguntas continuam sobre: ${escapeHtml(docName())}.</p>`,
           previousCaptured
         );
         /* A resposta limpa na ida é renomeada para o documento que voltou. */
         clearStaleBoxes();
-        attachRetry(resultBox, "Tentar analisar de novo", analyze);
+        attachRetry(resultBox, "Tentar analisar de novo", () => analyze({ live: true }));
+        return;
+      }
+      if (kind === "example") {
+        setDoc({ kind, text: input, sourceUrl: null });
+        showPreparedAnalysis();
+        resultBox.insertAdjacentHTML("afterbegin",
+          `<p class="fallback-note"><strong>A chamada ao vivo falhou.</strong> ${escapeHtml(friendlyError(error))} Abaixo está o resultado preparado.</p>`);
         return;
       }
       setDoc({
-        kind: "pasted",
+        kind,
         text: input,
         sourceUrl: pairedSourceUrl,
         note: "Gemini falhou; extração local",
@@ -1372,7 +1528,7 @@
         renderLocalAnalysis(input, friendlyError(error), captured),
         captured
       );
-      attachRetry(resultBox, "Tentar com Gemini de novo", analyze);
+      attachRetry(resultBox, "Tentar com Gemini de novo", () => analyze({ live: true }));
     }
   }
 
@@ -1389,6 +1545,63 @@
     state.license = license.value;
     renderPlan();
   });
+
+  /*
+    Tab até um campo alto: o navegador rola só até o cursor de texto e a barra
+    inferior cobre o resto do campo. Completa a rolagem quando cabe na tela.
+  */
+  document.addEventListener("focusin", (event) => {
+    const bar = document.querySelector(".bottom-nav");
+    if (!event.target.matches("textarea, select") || getComputedStyle(bar).position !== "fixed") return;
+    requestAnimationFrame(() => {
+      const box = event.target.getBoundingClientRect();
+      const hidden = box.bottom + 12 - bar.getBoundingClientRect().top;
+      const room = box.top - document.querySelector(".topbar").offsetHeight - 12;
+      if (hidden > 0 && room > 0) window.scrollBy({ top: Math.min(hidden, room), behavior: "auto" });
+    });
+  });
+
+  /* No celular, o detalhe abre só com prazos; o resto fica a um toque. */
+  if (window.matchMedia("(max-width: 60rem)").matches) {
+    document.querySelectorAll("[data-fold]").forEach((panel) => panel.removeAttribute("open"));
+  }
+
+  /* "Perguntar sobre este edital": o documento volta a ser o edital escolhido. */
+  $("#sourceLinks").addEventListener("click", (event) => {
+    if (!event.target.closest("[data-ask-contest]") || state.busy) return;
+    if (state.doc.kind !== "contest") {
+      stashUnanalyzedDraft();
+      noticeInput.value = "";
+      state.pendingSourceUrl = null;
+      setDoc({ kind: "contest" });
+      updateCounters();
+    }
+    clearStaleBoxes();
+    updateDocIndicator();
+    scrollToEl($("#perguntas"));
+    $("#docIndicator").focus({ preventScroll: true });
+  });
+
+  /* Dicas em inglês: ligadas para quem não navega em português; sempre opcionais. */
+  const enToggles = [...document.querySelectorAll("[data-en-toggle]")];
+  function setEnglishHints(on) {
+    document.documentElement.dataset.en = on ? "on" : "off";
+    enToggles.forEach((button) => {
+      button.setAttribute("aria-pressed", String(on));
+      if (button.classList.contains("link-button")) {
+        button.textContent = on ? "Hide English hints" : "Show English hints";
+      }
+    });
+  }
+  enToggles.forEach((button) => button.addEventListener("click", () => {
+    const on = document.documentElement.dataset.en !== "on";
+    setEnglishHints(on);
+    storageSet("edital-vivo-en", { on });
+  }));
+  const savedEnglish = storageGet("edital-vivo-en").on;
+  setEnglishHints(typeof savedEnglish === "boolean"
+    ? savedEnglish
+    : !/^pt/i.test(navigator.language || "pt"));
 
   /* Barra inferior: marca a seção visível (mobile). */
   const bottomLinks = [...document.querySelectorAll(".bottom-nav a")];
