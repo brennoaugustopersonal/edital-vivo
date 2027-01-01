@@ -360,6 +360,7 @@ p.source.is-missing { border-left-color: var(--gap-line); color: var(--gap-ink);
 .verdict.blocked { border-color: #b3401a; background: #ffe7dd; }
 .verdict strong { display: block; font-family: var(--display); font-size: 1.2rem; line-height: 1.2; }
 .verdict p { margin-top: .35rem; }
+.checklist-head h3 { font-size: 1.25rem; }
 .checklist-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 1rem; }
 .checklist-head strong { font-family: var(--display); font-size: 1.6rem; color: var(--green); font-variant-numeric: tabular-nums; }
 .progress { height: .75rem; margin-top: .6rem; overflow: hidden; border-radius: 6px; background: #dbe3d6; }

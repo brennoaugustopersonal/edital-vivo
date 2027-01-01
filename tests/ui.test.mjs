@@ -121,7 +121,8 @@ ui("juiz: exemplo, pergunta ao vivo e frase da fonte em poucos toques", {}, asyn
 
   await page.click("text=Qual é a cor do uniforme?");
   await settled(page, "#answer");
-  assert.match(await page.textContent("#answer h3"), /Não encontrei/);
+  const gap = await page.textContent("#answer");
+  assert.equal(gap.match(/não encontrei|não traz/gi).length, 1, "a lacuna é dita uma vez só");
   assert.equal(await page.locator("#answer .source").count(), 0);
 });
 
@@ -140,6 +141,8 @@ for (const [name, text] of [["edital digitado", A], ["PDF com linha quebrada", B
     const claims = await page.locator("#analysisResult .fact, #analysisResult .claim").count();
     assert.equal(await buttons.count(), claims);
     assert.ok(claims >= 9, String(claims));
+    assert.doesNotMatch(await page.textContent("#analysisResult .result-summary, #analysisResult .receipt"), /não passou/,
+      "resultado bom não abre com aviso de falha");
     for (let i = 0; i < claims; i += 1) {
       await buttons.nth(i).click();
       assert.equal(await page.locator("#sourceDialogText mark").count(), 1, `afirmação ${i} sem posição no texto`);
@@ -163,7 +166,8 @@ ui("frase apontada que não sustenta resposta aparece como leitura, não como re
   await settled(page, "#answer");
   assert.match(await page.textContent("#answer h3"), /Não encontrei/);
   assert.match(await page.textContent("#answer .related"), /não sustenta uma resposta pronta/);
-  assert.doesNotMatch(await page.textContent("#answer .answer-text"), /gratuito/);
+  assert.equal(await page.locator("#answer .answer-text").count(), 0);
+  assert.doesNotMatch(await page.textContent("#answer"), /TAF é gratuito/);
 });
 
 for (const mode of ["quota", "down"]) {

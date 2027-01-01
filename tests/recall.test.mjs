@@ -267,3 +267,12 @@ test("sigla também liga a frase citada à pergunta", async () => {
   const other = await ask(input, "A CNH é gratuita?", { resposta: "A CNH é gratuita.", fonte_trecho: clause });
   assert.equal(other.trecho_relacionado, null, "frase de outro assunto não aparece");
 });
+
+test("resumo retirado é sinalizado, para a tela não abrir com ele", async () => {
+  const input = "Taxa de inscrição: R$ 110,00. Inscrições: 18/01/2027 a 08/03/2027.";
+  const base = { ...EMPTY, taxa_inscricao: "R$ 110,00" };
+  const dropped = await analyze(input, { ...base, resumo_simples: "Taxa de R$ 999,00." });
+  assert.equal(dropped.resumo_conferido, false);
+  const kept = await analyze(input, { ...base, resumo_simples: "Taxa de inscrição: R$ 110,00." });
+  assert.equal(kept.resumo_conferido, true);
+});

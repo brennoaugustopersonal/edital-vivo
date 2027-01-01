@@ -15408,7 +15408,7 @@ function sanitizeAnalyzeResult(result, input) {
   }
   if (!resumoSustained) {
     lacunas.push(
-      "O resumo trazia data, valor, número ou afirmação não sustentada pelo texto enviado e foi substituído; confira no edital oficial."
+      "O resumo trazia data, valor, número ou afirmação não sustentada pelo texto enviado e foi retirado; confira no edital oficial."
     );
   }
   if (alertaRemoved > 0) {
@@ -15436,6 +15436,7 @@ function sanitizeAnalyzeResult(result, input) {
     ...headline,
     manchetes,
     resumo_simples: resumo,
+    resumo_conferido: resumoSustained,
     prazos,
     requisitos,
     documentos,

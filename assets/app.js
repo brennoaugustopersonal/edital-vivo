@@ -399,7 +399,7 @@
         key: "example",
         text: EXAMPLE_TEXT,
         titleLabel: "texto de exemplo",
-        stampLabel: "texto de exemplo da GMI Imperatriz (não é cópia integral do edital)",
+        stampLabel: "exemplo da GMI Imperatriz, resumido do edital",
       };
     }
     if (kind === "pasted") {
@@ -601,7 +601,7 @@
   const SOURCE_NAMES = {
     contest: "Fonte: dados conferidos, não é citação oficial",
     example: "Fonte: texto de exemplo",
-    pasted: "Fonte: texto que você colou",
+    pasted: "Fonte: seu texto",
   };
   const VALUE_PATTERN =
     /R\$\s?\d[\d.]*(?:,\d{2})?|\d{1,2}\/\d{1,2}\/\d{2,4}|\d{1,2}º? de [a-zç]+ de \d{4}|\d+(?:\s*\([^)]{3,40}\))?\s+(?:vagas?|anos|dias|horas)/gi;
@@ -747,7 +747,7 @@
       <h3>O que este texto diz</h3>
       ${stampHtml(captured, "deste resultado")}
       ${provenance}
-      <p class="result-summary">${escapeHtml(result.resumo_simples || "O Gemini não trouxe um resumo utilizável.")}</p>
+      ${result.resumo_simples && result.resumo_conferido !== false ? `<p class="result-summary">${escapeHtml(result.resumo_simples)}</p>` : ""}
       ${receipt(result)}
       ${facts ? `<ul class="facts">${facts}</ul>` : ""}
       ${claimSection("Prazos", "prazos", result, kind, (item) =>
@@ -784,23 +784,33 @@
       </div>`;
   }
 
+  /* Frases de reserva do Worker: não acrescentam nada ao título da lacuna. */
+  const GENERIC_NOTES = new Set([
+    "O trecho enviado não traz essa informação; confira no edital oficial.",
+    "Confira o edital oficial ou cole a parte do texto que trata do assunto.",
+  ]);
+
   /* Uma pergunta respondida: afirmação, frase, e o que fazer depois. */
   function renderAnswer(result, { kind, captured, note, sourceUrl, contest }) {
     const related = !result.encontrado && result.trecho_relacionado?.texto;
+    const notes = (result.lacunas || []).filter((item) => !GENERIC_NOTES.has(item));
+    const nextStep = GENERIC_NOTES.has(result.proximo_passo) ? "" : result.proximo_passo;
     return `
       <h3>${result.encontrado ? "Resposta" : "Não encontrei no texto"}</h3>
       ${stampHtml(captured, "desta resposta")}
       ${note}
-      <p class="answer-text">${escapeHtml(result.resposta || "O Gemini não trouxe uma resposta utilizável.")}</p>
+      ${result.encontrado
+        ? `<p class="answer-text">${escapeHtml(result.resposta)}</p>`
+        : `<p>Melhor lacuna do que chute. Confira o edital oficial ou cole a parte que trata do assunto.<span class="en" lang="en">The text has no answer, so the app says so instead of guessing.</span></p>`}
       ${result.encontrado ? sourceBlock(result.fonte_trecho, { kind, page: result.pagina }) : ""}
       ${related ? `
         <div class="related">
           <p><strong>Frase que o Gemini apontou.</strong> Ela não sustenta uma resposta pronta; leia e decida.</p>
           ${sourceBlock(related, { kind })}
         </div>` : ""}
-      ${gapList(result.lacunas, "Lacunas e avisos")}
+      ${gapList(notes, "Lacunas e avisos")}
       ${kind === "contest" ? `<p class="fine-print">O Gemini leu os dados conferidos em ${escapeHtml(contest.verifiedAt || "31/12/2026")}, não o edital integral.</p>` : ""}
-      ${result.proximo_passo ? `<p><strong>Próximo passo:</strong> ${escapeHtml(result.proximo_passo)}</p>` : ""}
+      ${nextStep ? `<p><strong>Próximo passo:</strong> ${escapeHtml(nextStep)}</p>` : ""}
       ${sourceUrl ? `<p>${extLink(sourceUrl, kind === "pasted" ? "Abrir link que você informou" : "Conferir na fonte oficial")}</p>` : ""}`;
   }
 
