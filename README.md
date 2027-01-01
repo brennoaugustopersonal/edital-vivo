@@ -99,7 +99,16 @@ To run your own Worker, copy `worker/wrangler.toml.example` to `worker/wrangler.
 
 ## Live sample with the real Gemini
 
-`golden:live` against the **first release**, 2027-01-01, 10 calls: no wrong answer, 4 correct, and 4 gaps for questions the text does answer, including “How much is the fee?”. The two analyses kept 2 of 7 and 2 of 5 headline facts. Those gaps drove the changes above. The new version has not been measured with real Gemini yet; ten calls are a check, not an accuracy claim.
+Same 10 calls with `golden:live`, before and after this work, on 2027-01-01:
+
+| | First release | Current Worker |
+|---|---|---|
+| Wrong answers | 0 | 0 |
+| Correct answers | 4 of 8 | 7 of 8 |
+| Headline facts kept, synthetic notice | 2 of 7 | 7 of 7 |
+| Headline facts kept, sample text | 2 of 5 | 5 of 5 |
+
+The eighth question (“The exam is in May, right?”) failed once upstream (502) and, asked again, came back as a gap instead of a correction. Ten calls on short texts are a check, not an accuracy claim.
 
 ## Honest limitations
 
