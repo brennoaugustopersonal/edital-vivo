@@ -122,7 +122,7 @@ ui("juiz: exemplo, pergunta ao vivo e frase da fonte em poucos toques", {}, asyn
   await page.click("text=Qual é a cor do uniforme?");
   await settled(page, "#answer");
   const gap = await page.textContent("#answer");
-  assert.equal(gap.match(/não encontrei|não traz/gi).length, 1, "a lacuna é dita uma vez só");
+  assert.equal((gap.match(/não encontrei|não traz|sem resposta/gi) || []).length, 1, "a lacuna é dita uma vez só");
   assert.equal(await page.locator("#answer .source").count(), 0);
 });
 
@@ -164,7 +164,7 @@ ui("frase apontada que não sustenta resposta aparece como leitura, não como re
   await page.fill("#question", "O TAF é gratuito?");
   await page.click("#askButton");
   await settled(page, "#answer");
-  assert.match(await page.textContent("#answer h3"), /Não encontrei/);
+  assert.match(await page.textContent("#answer h3"), /Sem resposta confirmada/);
   assert.match(await page.textContent("#answer .related"), /não sustenta uma resposta pronta/);
   assert.equal(await page.locator("#answer .answer-text").count(), 0);
   assert.doesNotMatch(await page.textContent("#answer"), /TAF é gratuito/);

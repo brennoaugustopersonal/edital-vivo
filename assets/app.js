@@ -796,12 +796,12 @@
     const notes = (result.lacunas || []).filter((item) => !GENERIC_NOTES.has(item));
     const nextStep = GENERIC_NOTES.has(result.proximo_passo) ? "" : result.proximo_passo;
     return `
-      <h3>${result.encontrado ? "Resposta" : "Não encontrei no texto"}</h3>
+      <h3>${result.encontrado ? "Resposta" : "Sem resposta confirmada no texto"}</h3>
       ${stampHtml(captured, "desta resposta")}
       ${note}
       ${result.encontrado
         ? `<p class="answer-text">${escapeHtml(result.resposta)}</p>`
-        : `<p>Melhor lacuna do que chute. Confira o edital oficial ou cole a parte que trata do assunto.<span class="en" lang="en">The text has no answer, so the app says so instead of guessing.</span></p>`}
+        : `<p>Nenhuma frase enviada sustenta uma resposta, então o app não chuta. Confira o edital oficial ou cole a parte que trata do assunto.<span class="en" lang="en">No sentence in this text confirms an answer, so the app does not guess.</span></p>`}
       ${result.encontrado ? sourceBlock(result.fonte_trecho, { kind, page: result.pagina }) : ""}
       ${related ? `
         <div class="related">

@@ -354,7 +354,11 @@ export const headlineAccepts = (field, clause) => HEADLINE_TOPIC[field].test(fol
 
 const ROMAN_LEVEL = String.raw`(?:i{1,3}|iv|v|vi{1,3}|ix|x|jr|junior|pleno|senior|master|[a-e]|\d{1,2}|(?:nivel|classe|padrao|referencia|categoria)\s+[a-z0-9]{1,4})`;
 const DISTRIBUTIVE = String.raw`(?:cargos?|func(?:ao|oes)|polos?|municipios?|localidades?|especialidades?|areas?|unidades?|regi(?:ao|oes)|turmas?|cidades?|escolas?|lotes?|etapas?|semestres?|modalidades?|disciplinas?)`;
+const REMOVED = String.raw`(?:exclui|excluem|excluid[oa]s?|suprimid[oa]s?|revogad[oa]s?|cancelad[oa]s?|extint[oa]s?)`;
+const ROLE_WORD = String.raw`(?:cargos?|empregos?|func(?:ao|oes))`;
 const MARKERS = [
+  ["cargo excluído", new RegExp(String.raw`\b${REMOVED}\b[^.;]*\b${ROLE_WORD}\b|\b${ROLE_WORD}\b[^.;]*\b${REMOVED}\b`)],
+  ["momento da dispensa", /\bnao\b[^.;]*\b(?:(?:no ato|por ocasiao|no momento)\s+d[ae]\s+(?:inscricao|matricula|prova)|(?:neste|nesse)\s+momento|nest[ae]\s+(?:fase|etapa))\b/],
   ["por unidade", new RegExp(String.raw`\b(?:por|(?:para|em|a)\s+cada|cada)\s+(?:cada\s+)?${DISTRIBUTIVE}\b`)],
   ["frequência", /\ba\s+cada\s+(?:\w+\s+)?(?:anos?|mes(?:es)?|dias?|semanas?|semestres?|horas?)\b|\b(?:bienal|trienal|bianual)(?:mente)?\b/],
   ["única vez", /\bunic[ao]s?\s+(?:vez|oportunidade|chance|tentativa|inscricao|chamada)\b/],
@@ -375,10 +379,19 @@ export function omittedMarkers(claim, clause) {
   /* "desde 2023" afirmado como "desde 2020" já cai no conferidor de números. */
   if (truncatesLevel(claimText, clauseText)) omitted.push("nível do cargo");
   if (truncatesRange(claimText, clauseText)) omitted.push("intervalo de datas");
+  if (truncatesDegree(claimText, clauseText)) omitted.push("formação além do nível");
   const claimed = licenceLetters(claimText);
   const written = licenceLetters(clauseText);
   if (claimed.size && [...written].some((letter) => !claimed.has(letter))) omitted.push("categorias de CNH");
   return omitted;
+}
+
+/* "Ensino médio completo" quando o texto pede também curso, registro ou experiência. */
+const DEGREE = String.raw`\b(?:fundamental|medio|superior|graduacao|licenciatura|bacharelado)\b`;
+const EXTRA_DEGREE = new RegExp(
+  String.raw`${DEGREE}[^.;:]{0,60}?(?:\be\b|\bcom\b|\bmais\b|,)\s*(?:curso|formacao|registro|especializacao|pos-graduacao|experiencia|residencia|mestrado|doutorado)\b`);
+function truncatesDegree(claimText, clauseText) {
+  return new RegExp(DEGREE).test(claimText) && EXTRA_DEGREE.test(clauseText) && !EXTRA_DEGREE.test(claimText);
 }
 
 /* "18/01/2027 a 08/03/2027" lido como data única. Uma ponta só vale se a

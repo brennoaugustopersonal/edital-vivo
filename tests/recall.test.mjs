@@ -136,11 +136,16 @@ const SECO = [
   ["remuneração por ano", "Remuneração: R$ 60.000,00 por ano.", "remuneracao", "R$ 60.000,00", "por ano"],
   ["havendo vaga", "Havendo vaga, o candidato será convocado.", "vagas", "vaga", "Havendo vaga"],
   ["havendo N vagas", "Havendo 10 vagas, haverá segunda chamada.", "vagas", "10 vagas", "Havendo 10 vagas"],
+  ["curso além do nível", "Escolaridade: ensino médio completo e curso técnico em Enfermagem.", "escolaridade", "Ensino médio completo", "curso técnico em Enfermagem"],
+  ["registro além do nível", "Escolaridade: nível superior em Enfermagem com registro no conselho.", "escolaridade", "Nível superior em Enfermagem", "registro no conselho"],
+  ["cargo excluído", "Ficam excluídos deste edital os cargos de Agente de Trânsito.", "cargo", "Agente de Trânsito", "Ficam excluídos"],
+  ["cargo suprimido", "Fica suprimido o cargo de Motorista.", "cargo", "Motorista", "Fica suprimido"],
+  ["CNH só na inscrição", "Não será exigida Carteira Nacional de Habilitação no ato da inscrição.", "cnh", "Não exigida", "no ato da inscrição"],
   ["se houver vaga", "Se houver 10 vagas, haverá segunda chamada.", "vagas", "10 vagas", "Se houver"],
 ];
 const QUESTION = {
   vagas: "Quantas vagas?", taxa_inscricao: "Qual a taxa?", cnh: "Qual CNH é exigida?",
-  cargo: "Qual o cargo?", remuneracao: "Qual a remuneração?", escolaridade: "Precisa de experiência?",
+  cargo: "Qual o cargo?", remuneracao: "Qual a remuneração?", escolaridade: "Qual a escolaridade?",
 };
 const wrap = (clause) => `Concurso público municipal. Prova em 25/04/2027.\n${clause}\nInscrição pela internet.`;
 for (const [name, clause, field, dry, full] of SECO) {
@@ -150,10 +155,11 @@ for (const [name, clause, field, dry, full] of SECO) {
     const result = await analyze(input, { ...EMPTY, [field]: dry,
       fontes_manchete: { [field]: quote },
       requisitos: [{ texto: dry.length > 3 ? dry : `CNH categoria ${dry}`, fonte_trecho: quote, pagina: null }],
-      alertas: [`${dry.length > 3 ? dry : `CNH categoria ${dry}`}.`] });
+      alertas: [`${dry.length > 3 ? dry : `CNH categoria ${dry}`}.`], resumo_simples: `${dry}.` });
     assert.equal(result[field], null, "manchete seca");
     assert.deepEqual(result.requisitos, [], "requisito seco");
     assert.deepEqual(result.alertas, [], "alerta seco");
+    assert.equal(result.resumo_conferido, false, "resumo seco");
     assert.ok(flat(shown(result, field)).includes(flat(full)), `literal: ${shown(result, field)}`);
     const reply = await ask(input, QUESTION[field], { resposta: `${dry}.`, fonte_trecho: quote });
     assert.equal(reply.encontrado, false, "resposta seca");
