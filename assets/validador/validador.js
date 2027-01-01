@@ -14830,11 +14830,12 @@ export function sanitizeAnalyzeResult(result, input) {
     const valued = value ? evidence.clausesWithValue(field, value) : [];
     // Nome que o edital apresenta como banca não vira órgão, nem literal:
     // quem decide é só o validador de contexto (headlineVerified).
-    const examBoard = field === "orgao" && valued.some(namesExamBoard);
+    const issuer = field === "orgao" && value ? evidence.issuer(value) : null;
+    const examBoard = field === "orgao" && (valued.some(namesExamBoard) ||
+      Boolean(value) && !issuer && evidence.besideAgency(value));
     const all = examBoard ? valued.filter((clause) => !namesExamBoard(clause)) : [...quoted, ...valued];
     const current = all.filter((clause) => !clause.stale);
     headline[field] = null;
-    const issuer = field === "orgao" && value ? evidence.issuer(value) : null;
     if (issuer) {
       headline[field] = trimText(value, 300);
       headlineKept += 1;

@@ -75,10 +75,14 @@ export function reflowNotice(text) {
 const CELL_DATE = String.raw`\d{1,2}[/.]\d{1,2}[/.]\d{2,4}`;
 const DATE_CELL = new RegExp(String.raw`^(?=.*\d{1,2}[/.]\d{1,2})(?:(?:${CELL_DATE}|\d{1,2}[/.]\d{1,2}|\d{1,2}\s*h(?:\d{2})?(?:min)?|\d{1,2}:\d{2}|\d{1,2}|de|das?|dos?|dias?|ate|as?|e|horas?|[,-])(?:\s+|(?=,)|$))+$`);
 const isDateCell = (line) => line.length <= 90 && DATE_CELL.test(fold(line).replace(/\s+/g, " ").trim());
-const EVENT_CELL = /^(?:periodo|prazo|data|divulgac|resultado|recurso|convocac|aplicac|entrega|provas?|teste|homologac|publicac|inscric|disponibilizac|avaliac|exame|solicitac|pagamento|realizac|impugnac|interposic|requisic|consulta|gabarito|sorteio|investigac|curso|pericia|heteroidentificac|relac|edital de|termino|inicio|abertura|encerramento|validac|julgamento|vista|desempate|matricula|posse)[a-z]*\b(?=.*[a-z]{4})/;
+const LONE_EVENT = /^(?:inscric(?:ao|oes)|provas?|homologacao|matriculas?|resultados?|posse|sorteio|pagamento|isencao)$/;
+const EVENT_CELL = /^(?:periodo|prazo|data|divulgac|resultado|recurso|convocac|aplicac|entrega|provas?|teste|homologac|publicac|inscric|disponibilizac|avaliac|exame|solicitac|pagamento|realizac|impugnac|interposic|requisic|consulta|gabarito|sorteio|investigac|curso|pericia|heteroidentificac|relac|edital de|termino|inicio|abertura|encerramento|validac|julgamento|vista|desempate|matricula|posse|analise|verificac|envio|classificac|nomeac|contratac|retificac|deferimento|procedimento)[a-z]*\b(?=.*[a-z]{4})/;
 const isEventCell = (line) => line.length <= 190 && !/[.;:!?]$/.test(line) && /^[A-ZÀ-Ý]/.test(line) &&
-  !ENUMERATOR.test(line) && EVENT_CELL.test(fold(line)) &&
+  !ENUMERATOR.test(line) && (EVENT_CELL.test(fold(line)) || LONE_EVENT.test(fold(line))) &&
+  !/\b(?:eventos|datas|atividades)\b/.test(fold(line)) &&
   !/^(?:data|periodo|evento|prazo)s?(?:\s*[/-]?\s*(?:data|periodo|evento|horario|prazo|previst[ao]|provavel)s?)*$/.test(fold(line));
+const isCalendarHeader = (line) => ENUMERATOR.test(line) || /[.;]$/.test(line.trim()) && line.length > 60 ||
+  /^(?:anexo|evento|atividade|etapa|fase)s?\b/.test(fold(line).trim());
 function pairCalendarRows(lines) {
   const out = [];
   let owed = 0; // datas sem evento (+) ou eventos sem data (-) neste quadro
@@ -92,7 +96,8 @@ function pairCalendarRows(lines) {
       else if (!events || !/^[a-zà-ÿ(]/.test(line)) { events = -1; break; }
       end += 1;
     }
-    if (events === -1) { owed = 0; out.push(lines[i]); i += 1; continue; }
+    // Página, rodapé ou evento desconhecido não zeram uma data ainda sem dono.
+    if (events === -1) { if (owed < 0 || isCalendarHeader(lines[i])) owed = 0; out.push(lines[i]); i += 1; continue; }
     let next = end;
     while (next < lines.length && !lines[next].trim()) next += 1;
     let values = 0;
@@ -342,6 +347,14 @@ export function createEvidence(input, adjacentFragment = () => false) {
     return [...unique.values()];
   };
 
+  const headerLines = () => {
+    const header = text.split("\n").slice(0, 12).map((line) => line.trim()).filter(Boolean);
+    const first = header.findIndex((line) => /^edital\b/i.test(line));
+    return header.slice(0, first < 0 ? 12 : first);
+  };
+  // Fundação ou instituto ao lado de outro órgão costuma ser a banca.
+  const besideAgency = (name) => /^(?:fundacao|instituto(?! federal)|centro)\b/.test(name) &&
+    headerLines().some((line) => issuerName(line) !== name && HEADLINE_TOPIC.orgao.test(fold(line)));
   return {
     text,
     /*
@@ -412,12 +425,16 @@ export function createEvidence(input, adjacentFragment = () => false) {
         if (lineEnd < 0) lineEnd = text.length;
         if (!text.slice(start, lineEnd).split("\n").every((line) => isCell(line.trim()))) continue;
         for (let line = previousLine(start); line && isCell(line.text); line = previousLine(line.start)) start = line.start;
+        // Nota logo abaixo da célula ("(valor anual)", "*sem reajuste") vai junto.
+        const note = /^\s*([(*][^\n]{0,160})(?=\n|$)/.exec(text.slice(lineEnd));
+        if (note) lineEnd += note[0].length;
         const table = text.slice(start, lineEnd).replace(/\s+/g, " ").trim();
         const header = text.slice(start, span.start);
         if (HEADLINE_TOPIC[field].test(fold(header)) && !isStale(table) && !isStale(heading(start))) return table;
       }
       return null;
     },
+    besideAgency: (value) => besideAgency(issuerName(value)),
     /*
       Órgão por duas provas fechadas: é ele quem "torna público" o concurso,
       ou é uma linha inteira do cabeçalho. Quem o texto apresenta como
@@ -435,9 +452,8 @@ export function createEvidence(input, adjacentFragment = () => false) {
       });
       if (preamble) return preamble.text;
       if (clauses.some((clause) => EXECUTOR.test(fold(clause.text)))) return null;
-      const header = text.split("\n").slice(0, 12).map((line) => line.trim()).filter(Boolean);
-      const first = header.findIndex((line) => /^edital\b/i.test(line));
-      const lines = header.slice(0, first < 0 ? 12 : first);
+      if (besideAgency(name)) return null;
+      const lines = headerLines();
       const lineOf = (part) => lines.find((line) => issuerName(line) === issuerName(part) && !EXECUTOR.test(fold(line)));
       const whole = lineOf(value);
       if (whole) return whole;

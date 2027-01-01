@@ -127,3 +127,45 @@ test("quadro: número solto sem cabeçalho do assunto continua fora", async () =
   const result = await analyze(text, head("remuneracao", "R$ 500,00", "R$ 500,00"));
   assert.equal(shown(result, "remuneracao"), null);
 });
+
+test("calendário: evento de uma palavra só também recebe a data dele", async () => {
+  const text = `PREFEITURA DE TESTE\nEDITAL Nº 1/2027\nEVENTO\n\nDATA\n\nInscrições\n\n08/03/2027\n\nProva Objetiva\n\n04/04/2027`;
+  const result = await analyze(text, { ...EMPTY, prazos: [pz("Inscrições", "08/03/2027", "Inscrições 08/03/2027"), pz("Prova Objetiva", "04/04/2027", "Prova Objetiva 04/04/2027")] });
+  assert.deepEqual(result.prazos.map((i) => i.data), ["08/03/2027", "04/04/2027"]);
+});
+
+test("calendário com data à esquerda: página, rodapé ou evento novo no meio não trocam o par", async () => {
+  for (const middle of ["2", "www.banca.org.br", "Fase do TAF\n\n01/03/2027"]) {
+    const text = `PREFEITURA DE TESTE\nEDITAL Nº 1/2027\nDATA\n\n18/01/2027\n\n${middle}\n\nInscrição\n\n08/03/2027\n\nProva Objetiva\n\n04/04/2027\n\nResultado final`;
+    const result = await analyze(text, { ...EMPTY, prazos: [pz("Inscrição", "08/03/2027", "Inscrição 08/03/2027"), pz("Prova Objetiva", "04/04/2027", "Prova Objetiva 04/04/2027")] });
+    assert.deepEqual([result.prazos, result.trechos_literais], [[], []], middle);
+  }
+});
+
+test("calendário: ressalva logo abaixo da data não some", async () => {
+  for (const [note, seen] of [["(data provável)", /provável/], ["Cancelada", /cancelada/i], ["*Sujeita a alteração", /alteração/]]) {
+    const text = `PREFEITURA DE TESTE\nEDITAL Nº 1/2027\nEVENTO\n\nDATA\n\nProva Objetiva\n\n04/04/2027\n\n${note}`;
+    const result = await analyze(text, { ...EMPTY, prazos: [pz("Prova Objetiva", "04/04/2027", "Prova Objetiva 04/04/2027")] });
+    for (const row of [...result.prazos.map((i) => i.fonte_trecho), ...result.trechos_literais.map((i) => i.texto)]) assert.match(row, seen, note);
+  }
+});
+
+test("calendário do concurso anterior não vira prazo", async () => {
+  const text = `PREFEITURA DE TESTE\nEDITAL Nº 1/2027\nCRONOGRAMA DO CONCURSO ANTERIOR\n\nInscrição\n\n08/03/2026\n\nProva Objetiva\n\n04/04/2026`;
+  const result = await analyze(text, { ...EMPTY, prazos: [pz("Prova Objetiva", "04/04/2026", "Prova Objetiva 04/04/2026"), pz("Inscrição", "08/03/2026", "Inscrição 08/03/2026")] });
+  assert.deepEqual([result.prazos, result.trechos_literais], [[], []]);
+});
+
+test("órgão: fundação no topo junto de outro órgão não é dada como quem contrata", async () => {
+  const text = "FUNDAÇÃO CARLOS CHAGAS\nTRIBUNAL DE JUSTIÇA DO MARANHÃO\nEDITAL Nº 1/2027\nProva objetiva: 04/04/2027.";
+  assert.equal((await analyze(text, head("orgao", "Fundação Carlos Chagas"))).orgao ?? null, null);
+  assert.equal((await analyze(text, head("orgao", "Tribunal de Justiça do Maranhão"))).orgao, "Tribunal de Justiça do Maranhão");
+});
+
+test("quadro: ressalva abaixo da célula aparece junto ou derruba o valor", async () => {
+  for (const note of ["(revogado)", "(valor anual)", "*sem reajuste"]) {
+    const text = `PREFEITURA DE TESTE\nEDITAL Nº 1/2027\nCARGO\n\nVENCIMENTO\n\nGuarda\n\nR$ 2.000,00\n\n${note}`;
+    const literal = shown(await analyze(text, head("remuneracao", "R$ 2.000,00")), "remuneracao");
+    assert.ok(literal === null || literal.includes(note), `${note}: ${literal}`);
+  }
+});
