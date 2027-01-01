@@ -33,12 +33,12 @@ Gemini does not have the last word. A deterministic checker, with no second mode
 
 - Static front end on Cloudflare Pages, plain JavaScript, no runtime dependencies.
 - A Cloudflare Worker holds the API key and calls Gemini. The key never reaches the browser.
-- The checker runs in a Web Worker on the user's device. The free Worker plan allows 10 ms of CPU per request, and checking a full notice there crashed.
+- The checker runs in a Web Worker on the user's device. The free Worker plan allows 10 ms of CPU per request, and checking 120,000 characters there crashed.
 - The test suite covers the checker, the Worker and the interface. It includes attempts to pass off partial quotes, previous notices, exceptions and mismatched table dates.
 
 ## Honest limitations
 
-- The user pastes text. The app does not open links or PDFs yet.
+- The user pastes text. The app does not open links or PDFs yet, and it takes 120,000 characters at a time. Our two sample notices are longer than that, so the end has to be pasted separately.
 - The checker follows rules for Brazilian Portuguese notices. It does not understand language, so unusual wording can be dropped, and a wording we did not test could pass.
 - It checks claims against the pasted text. It cannot tell whether that text is the current notice.
 - Our live check was 10 calls on short texts: 0 wrong answers, 7 of 8 questions answered correctly. That is too small to claim an accuracy rate.
@@ -58,4 +58,4 @@ Gemini does not have the last word. A deterministic checker, with no second mode
 
 - App: https://edital-vivo.pages.dev/
 - Code: https://github.com/brennoaugustopersonal/edital-vivo
-- Video: to be added
+- Video: 76 seconds, recorded on the live app (link to be added)

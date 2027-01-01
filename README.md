@@ -77,7 +77,7 @@ Cloudflare Worker (free tier)
 Gemini API — gemini-3.5-flash-lite, free tier, no billing
 ```
 
-**Why the check runs in the browser.** The free Workers plan allows 10 ms of CPU per request. Checking a full 120,000-character notice took about 12 s there and crashed with error 1102. The check now uses only the clauses the model cited or that carry a claimed value, and it runs on the user's device with the same module and the same tests. The Worker spends 2–6 ms on the same notice, measured locally. Old browsers without module workers fall back to the server-side check.
+**Why the check runs in the browser.** The free Workers plan allows 10 ms of CPU per request. Checking 120,000 characters of a notice took about 12 s there and crashed with error 1102. The check now uses only the clauses the model cited or that carry a claimed value, and it runs on the user's device with the same module and the same tests. The Worker spends 2–6 ms on the same text, measured locally. Old browsers without module workers fall back to the server-side check.
 
 No login, no product analytics. The checklist lives in the browser (`localStorage`). Pasted text, question and triage profile are sent to the Worker and Gemini only when the user requests a live analysis or answer. The UI warns users not to paste personal documents or ID numbers.
 
@@ -85,7 +85,7 @@ No login, no product analytics. The checklist lives in the browser (`localStorag
 
 - **Recall.** `/api/analyze` used to drop vacancies, role, deadlines and licence data even when Gemini quoted the full clause. They now survive as a short fact or as the literal clause. On three synthetic notices with simulated, correctly quoted model output, headline facts kept went from 2/7, 0/7 and 6/7 to 7/7 in each. That measures the validator, not Gemini.
 - **Full-sentence answers.** Gemini tends to restate the question (“The required education is…”). `/api/ask` now accepts that framing when the clause carries nothing else, and a leading “Sim” or “Não” only when it fits the question. Cases that must pass and must fail are in `tests/respostas.test.mjs`.
-- **Full-length notices.** See *Why the check runs in the browser*. `tests/edital-longo.test.mjs` also proves that misleading claims blocked in a short text stay blocked inside a long one.
+- **Long notices.** See *Why the check runs in the browser*. `tests/edital-longo.test.mjs` also proves that misleading claims blocked in a short text stay blocked inside a long one.
 - **Real PDF text.** `tests/oficiais.test.mjs` uses literal passages of two official notices: calendar tables, header agencies, pay and vacancy tables.
 - **Edge cases.** Each class listed under *Trust* has a regression test in `tests/recall.test.mjs`.
 - **Source beside every claim**, with a viewer that marks the sentence in the full text.
@@ -121,6 +121,7 @@ The eighth question (“The exam is in May, right?”) failed once upstream (502
 
 ## Honest limitations
 
+- The app takes 120,000 characters at a time. Both sample notices are longer than that, so the rest has to be pasted separately.
 - The Worker accepts pasted text. It does **not** download URLs or PDFs automatically yet; a source URL is validated HTTPS metadata only. PDF ingestion is a post-freeze candidate, gated on SSRF, size and extraction safeguards.
 - A PDF viewer that copies a table column by column separates events from dates. Those dates are left out.
 - Verification is lexical: rules for Brazilian Portuguese notices, not language understanding. Unusual wording can still be dropped or shown only as a literal clause, and a wording nobody tested could slip through. Read the quoted sentence.
