@@ -31,7 +31,7 @@
 // deram timeout (gemini-3.8-flash, gemini-4-hydrogen) ficam fora até prova
 // nova controlada; allowlist também impede troca acidental para modelo pago.
 import {
-  createEvidence, directlySupported, answersWhen, headlineAccepts, isStale, licenceLetters,
+  createEvidence, directlySupported, answersPlainly, headlineAccepts, isStale, licenceLetters,
   omittedMarkers, reflowNotice, roleDirectlySupported, sectionAccepts, topicOf, zeroDenies, fold,
 } from "./evidencia.js";
 
@@ -15502,14 +15502,16 @@ function sanitizeAskResult(result, input, question) {
     !(clause.lead && INVERTING_LEAD.test(fold(clause.lead))));
   const asksFee = /\b(?:custa|custo|valor|preco|pagar|pago)\b/.test(fold(question)) &&
     /\binscri/.test(fold(question));
-  const directField = asksFee ? "taxa_inscricao" : ASK_DIRECT_FIELD[askedCategory];
+  const asksLicence = askedCategory === "posse" && /\bcnh\b|\bhabilitacao\b/.test(fold(question));
+  const directField = asksFee ? "taxa_inscricao"
+    : asksLicence ? "cnh" : ASK_DIRECT_FIELD[askedCategory];
   const everyClause = (check) => clauses.length > 0 && clauses.every((clause) => check(clause.text));
   const respostaOk = trechoOk && !stale && (
     (bare === "nao" && everyClause((clause) => zeroDenies(question, clause))) ||
     (keepsMeaning(bare ? question : result.resposta) && (
       (Boolean(directField) && everyClause((clause) =>
         directlySupported(directField, result.resposta, clause))) ||
-      everyClause((clause) => answersWhen(question, result.resposta, clause)) ||
+      everyClause((clause) => answersPlainly(question, result.resposta, clause, directField)) ||
       (tokensSupported(result.resposta, quote, askedCategory) &&
         qualitativeSupported(result.resposta, quote, {
           surface: "ask",

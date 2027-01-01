@@ -513,7 +513,7 @@ const BENIGN_PHRASE = {
   true só se cada palavra da cláusula estiver na afirmação ou na moldura do
   campo, e cada palavra da afirmação estiver na cláusula, na mesma ordem.
 */
-export function directlySupported(field, claim, clause) {
+export function directlySupported(field, claim, clause, extraFiller = new Set()) {
   if (!FRAME[field] || typeof claim !== "string" || !claim.trim()) return false;
   // Duas frases coladas por adjacência: a via curta não decide como se unem.
   if (/[?!]|[a-z0-9)]{2,}\.\s+\S/i.test(clause)) return false;
@@ -524,7 +524,7 @@ export function directlySupported(field, claim, clause) {
   let body = hideSpelledNumbers(fold(withoutVerb(clause))).replace(/\s+/g, " ");
   if (BENIGN_PHRASE[field]) body = body.replace(BENIGN_PHRASE[field], " ");
   const claimForField = field === "cnh" && !/categoria|cnh|habilita/.test(fold(claim)) ? `categoria ${claim}` : withoutVerb(claim);
-  const wanted = canonicalTokens(claimForField).filter((token) => !FILLER[field].has(token));
+  const wanted = canonicalTokens(claimForField).filter((token) => !FILLER[field].has(token) && !extraFiller.has(token));
   if (!wanted.some(isMaterial)) return false;
 
   const names = knownNames(field, clause);
@@ -553,13 +553,15 @@ export function directlySupported(field, claim, clause) {
   "Prova objetiva: 04/04/2027.". Predicado neutro pode entrar; assunto, não.
   Resposta só com a data precisa que a cláusula fale do que foi perguntado.
 */
-const WHEN = /\b(?:quando|que dia|qual (?:e |sera )?(?:a |o )?(?:data|dia|prazo|periodo))\b/;
-const WHEN_FILLER = set(GLUE, "periodo prazo data dia esta marcada realizada aplicada ocorre ocorrera acontece acontecera vai vao fica ficam pode podem ser feita");
+const WHEN = /\b(?:sera|e|em|dia)\s+(?:em\s+|dia\s+|no\s+dia\s+)?(?:\d{1,2}[/.]\d|\d{1,2} de|janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)|\b(?:quando|que dia|qual (?:e |sera )?(?:a |o )?(?:data|dia|prazo|periodo))\b/;
+const WHEN_FILLER = set(GLUE, "periodo prazo data dia esta marcada marcado realizada realizado aplicada ocorre ocorrera acontece acontecera vai vao fica ficam pode podem ser feita feito voce");
 const WHEN_ASKED = set(GLUE, "quando que qual data dia prazo periodo ate posso me fazer vai vao ser acontece ocorre termina acaba");
 export function answersWhen(question, claim, clause) {
   if (!WHEN.test(fold(question)) || /[?!]|[a-z0-9)]{2,}\.\s+\S/i.test(clause)) return false;
   if (omittedMarkers(claim, clause).length) return false;
-  const wanted = canonicalTokens(claim).filter((token) => !WHEN_FILLER.has(token));
+  const spoken = withoutRedundantMonth(samePayment(claim));
+  if (spoken === null) return false;
+  const wanted = canonicalTokens(spoken).filter((token) => !WHEN_FILLER.has(token));
   const dates = wanted.filter((token) => token.startsWith("@d"));
   if (!dates.length) return false;
   let source = canonicalTokens(clause);
@@ -571,11 +573,100 @@ export function answersWhen(question, claim, clause) {
   }
   const rest = restAfterMatch(wanted, source);
   if (!rest) return false;
-  const subject = canonicalTokens(question).filter((token) => !WHEN_ASKED.has(token));
+  const subject = canonicalTokens(samePayment(question)).filter((token) => !WHEN_ASKED.has(token));
   const onlyDates = wanted.every((token) => token === "ate" || token.startsWith("@d"));
   if (onlyDates && !(subject.length && subject.every((token) => source.includes(token)))) return false;
   const allowed = new Set([...FRAME.prazos, ...(onlyDates ? subject : [])]);
   return rest.every((token) => allowed.has(token));
+}
+
+const samePayment = (value) => fold(value).replace(/\b(?:pago|pagar|pague|paga)\b/g, "pagamento");
+
+/* "em abril, no dia 04/04/2027": o mês repetido sai; mês diferente da data reprova. */
+function withoutRedundantMonth(text) {
+  const months = new Set(canonicalTokens(text).filter((token) => token.startsWith("@d")).map((token) => Number(token.slice(-5, -3))));
+  let clash = false;
+  const rest = text.replace(/\b(?:em\s+)?([a-z]+)\s*,(?=\s+(?:no\s+)?dia\s+\d)/g, (whole, word) => {
+    if (!MONTHS[word]) return whole;
+    if (!months.has(MONTHS[word])) clash = true;
+    return " ";
+  });
+  return clash ? null : rest;
+}
+
+/* "Teste de Aptidão Física (TAF)" -> "TAF", só quando as iniciais conferem. */
+function collapseAcronyms(text) {
+  return String(text).replace(/\s+/g, " ").replace(/((?:[A-Za-zÀ-ÿ]+ ){2,8})\(([A-Z]{2,6})\)/g, (whole, words, acronym) => {
+    const list = words.trim().split(" ");
+    let at = list.length;
+    for (let letter = acronym.length - 1; letter >= 0; letter -= 1) {
+      do at -= 1; while (at >= 0 && /^(?:de|da|do|das|dos|e)$/i.test(list[at]));
+      if (at < 0 || fold(list[at])[0] !== acronym[letter].toLowerCase()) return whole;
+    }
+    return `${list.slice(0, at).join(" ")} ${acronym}`;
+  });
+}
+
+/* ---------- resposta em frase completa ----------
+   O modelo repete a pergunta na resposta ("A escolaridade exigida é ...").
+   Essas palavras de moldura podem sobrar na RESPOSTA; nada a mais pode
+   sobrar na CLÁUSULA, que continua julgada pela via curta. */
+const REQUIRED = "sim exigida exigido exige necessaria necessario preciso precisa voce deve possuir ter";
+const ANSWER_FILLER = {
+  vagas: set("existem existe ha oferecidas total"),
+  remuneracao: set("o salario"),
+  taxa_inscricao: set("custo"),
+  escolaridade: set(REQUIRED, "nivel"),
+  cnh: set(REQUIRED, "na"),
+};
+/* Momento da comprovação: a exigência continua a mesma. */
+const PROOF_AT = /,?\s*(?:que\s+)?(?:a\s+ser(?:em)?|dev(?:e|em|era|erao)\s+ser)\s+comprovad[oa]s?\s+(?:por\s+ocasiao\s+da|no\s+ato\s+da|na)\s+posse\b/g;
+const PROOF_TAIL = /\s+na\s+posse\b/g;
+/* Grupo ou serviço citado na pergunta que a cláusula geral não resolve. */
+const NARROW = /\b(?:pcd|deficien\w*|negr[oa]s?|indigenas?|quilombolas?|mulher(?:es)?|estrangeir\w*|doador\w*|isen\w*|segunda\s+via|boleto|recurso)\b/g;
+
+/* "Sim,"/"Não," na frente afirma ou nega a PERGUNTA: só vale se combina com ela. */
+function leadFits(lead, question, rest) {
+  const asked = fold(question);
+  const months = Object.keys(MONTHS).filter((name) => new RegExp(`\\b${name}\\b`).test(asked)).map((name) => MONTHS[name]);
+  const askedDates = canonicalTokens(question).filter((token) => token.startsWith("@d"));
+  if (months.length || askedDates.length) {
+    if (/\b(?:nao|sem|nunca|antes|depois|apos)\b/.test(asked)) return false;
+    const dates = canonicalTokens(rest).filter((token) => token.startsWith("@d"));
+    if (!dates.length) return false;
+    const same = askedDates.length
+      ? askedDates.every((date) => dates.includes(date))
+      : months.every((month) => dates.some((date) => Number(date.slice(-5, -3)) === month));
+    const apart = askedDates.length
+      ? askedDates.every((date) => !dates.includes(date))
+      : months.every((month) => dates.every((date) => Number(date.slice(-5, -3)) !== month));
+    return lead === "sim" ? same : apart;
+  }
+  const askedLetters = licenceLetters(asked);
+  const given = licenceLetters(fold(rest));
+  if ([...askedLetters].some((letter) => !given.has(letter))) return false;
+  const requirement = /^(?:eu\s+)?(?:preciso|precisa|tenho que|tem que|exige|e (?:exigid[oa]|necessari[oa]|obrigatori[oa]|preciso))\b/.test(asked);
+  const without = /\b(?:nao|sem|dispensad[oa]s?|menos)\b/.test(asked);
+  if (lead === "sim") return requirement && !without;
+  return /^(?:eu\s+)?(?:posso|pode|consigo|da para)\b[^,]*\bsem\b/.test(asked) && !/\bnao\b/.test(asked);
+}
+
+export function answersPlainly(question, claim, clause, field) {
+  const [, lead, rest] = String(claim).trim().match(/^(?:(sim|n[ãa]o)[,.;:]\s+)?([\s\S]+)$/i) || [];
+  if (!rest || (lead && !leadFits(fold(lead), question, rest))) return false;
+  const text = fold(clause);
+  if ((fold(question).match(NARROW) || []).some((word) => !text.includes(word))) return false;
+  if (answersWhen(question, rest, clause) ||
+      answersWhen(collapseAcronyms(question), collapseAcronyms(rest), collapseAcronyms(clause))) return true;
+  if (!field) return false;
+  // Expressão fechada: "para" solto juntaria "Taxa gratuita" ao "PcD" da linha de baixo.
+  let spoken = rest.replace(/\s+para\s+o\s+cargo(?=\s+é\s)/i, "");
+  let source = clause;
+  if (field === "cnh" && text.match(PROOF_AT)) {
+    source = text.replace(PROOF_AT, "");
+    spoken = fold(spoken).replace(PROOF_AT, "").replace(PROOF_TAIL, "");
+  }
+  return directlySupported(field, spoken, source, ANSWER_FILLER[field]);
 }
 
 /*

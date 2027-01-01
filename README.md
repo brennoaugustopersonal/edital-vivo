@@ -77,6 +77,7 @@ No login, no product analytics. The checklist lives in the browser (`localStorag
 ## What changed after the first release
 
 - **Recall.** `/api/analyze` used to drop vacancies, role, deadlines and licence data even when Gemini quoted the full clause. They now survive as a short fact or as the literal clause. On three synthetic notices with simulated, correctly quoted model output, headline facts kept went from 2/7, 0/7 and 6/7 to 7/7 in each. That measures the validator, not Gemini.
+- **Full-sentence answers.** Gemini tends to restate the question (“The required education is…”). `/api/ask` now accepts that framing when the clause carries nothing else, and a leading “Sim” or “Não” only when it fits the question. Cases that must pass and must fail are in `tests/respostas.test.mjs`.
 - **Edge cases.** Each class listed under *Trust* has a regression test in `tests/recall.test.mjs`.
 - **Source beside every claim**, with a viewer that marks the sentence in the full text.
 - **Plan.** A 100% state with the next step, a one-page print sheet, and share/copy.
@@ -95,6 +96,10 @@ npm test       # no network, no API key
 `npm run golden:live -- --max 4` runs a small sample against a deployed Worker and the **real** Gemini. It counts calls, never retries and stops on a quota error. Run it by hand only.
 
 To run your own Worker, copy `worker/wrangler.toml.example` to `worker/wrangler.toml`, set your exact front-end origin in `ALLOWED_ORIGINS`, and store your Gemini key as an encrypted Worker secret named `GEMINI_API_KEY` through Wrangler's secret prompt. Deploy with Wrangler: `worker.js` imports `evidencia.js`, so pasting one file into the dashboard breaks the API. Never put the key in code, config files, or the front end.
+
+## Live sample with the real Gemini
+
+`golden:live` against the **first release**, 2027-01-01, 10 calls: no wrong answer, 4 correct, and 4 gaps for questions the text does answer, including “How much is the fee?”. The two analyses kept 2 of 7 and 2 of 5 headline facts. Those gaps drove the changes above. The new version has not been measured with real Gemini yet; ten calls are a check, not an accuracy claim.
 
 ## Honest limitations
 
