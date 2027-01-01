@@ -109,8 +109,13 @@ const files = [
   "../assets/app.js",
   "../assets/data.js",
   "../assets/logic.js",
+  "../assets/exemplo.js",
   "../assets/styles.css",
+  "../_headers",
+  "../package.json",
   "../worker/worker.js",
+  "../assets/validador/evidencia.js",
+  "../assets/validador/validador.js",
   "../worker/wrangler.toml.example",
   "../README.md",
 ];
@@ -130,7 +135,7 @@ assert.doesNotMatch(joined, /GEMINI_API_KEY\s*=\s*["'][^"']+["']/, "chave não p
 // Ela é artefato de deploy e não é versionada no repositório público.
 const distFrontExists = await access(new URL("../dist-front/index.html", import.meta.url)).then(() => true, () => false);
 if (distFrontExists) {
-  for (const file of ["index.html", "assets/config.js", "assets/app.js", "assets/data.js", "assets/logic.js", "assets/styles.css"]) {
+  for (const file of ["index.html", "assets/config.js", "assets/app.js", "assets/data.js", "assets/logic.js", "assets/exemplo.js", "assets/styles.css", "_headers"]) {
     const [source, copy] = await Promise.all([
       readFile(new URL(`../${file}`, import.meta.url), "utf8"),
       readFile(new URL(`../dist-front/${file}`, import.meta.url), "utf8"),
