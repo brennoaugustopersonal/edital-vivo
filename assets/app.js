@@ -172,6 +172,7 @@
   function friendlyError(error) {
     if (error?.userCancelled) return "Você cancelou. Nada foi enviado além do que já estava a caminho; pode tentar de novo quando quiser.";
     if (error?.timedOut) return "Demorou demais e eu interrompi a espera. Tente de novo ou use o texto de exemplo.";
+    if (error?.unchecked) return "O Gemini respondeu, mas não consegui conferir as frases agora. Por isso nada da resposta é mostrado. Tente de novo.";
     if (error?.status === 429) return "Limite de uso do nível gratuito atingido agora. Espere um pouco e tente de novo; o exemplo preparado continua funcionando.";
     if (error?.status === 413) return "O texto é grande demais para esta análise. Cole um trecho menor, com prazos e requisitos.";
     if (error?.status === 400) return "O servidor recusou esse envio. Confira o texto/pergunta e tente de novo.";
@@ -218,6 +219,80 @@
       clearTimeout(timeout);
       if (externalSignal) externalSignal.removeEventListener("abort", onExternalAbort);
     }
+  }
+
+  /* ---------- conferência no aparelho ---------- */
+  /*
+    O Worker grátis tem 10 ms de CPU por pedido: não cabe conferir um edital
+    inteiro lá. A conferência roda aqui, num Web Worker, com o mesmo código.
+    Sem suporte a módulo, o pedido vai sem `conferencia` e o servidor confere.
+  */
+  const CHECK_TIMEOUT = 45_000;
+  let checker = null;
+  function loadChecker() {
+    if (checker) return checker.ready;
+    const entry = { worker: null, waiting: new Map(), seq: 0 };
+    checker = entry;
+    entry.ready = new Promise((resolve) => {
+      const giveUp = () => {
+        entry.worker?.terminate();
+        entry.waiting.forEach(({ reject }) => reject());
+        if (checker === entry) checker = null;
+        resolve(false);
+      };
+      const timer = setTimeout(giveUp, 8_000);
+      try {
+        entry.worker = new Worker("assets/validador/tarefa.js", { type: "module" });
+      } catch {
+        clearTimeout(timer);
+        giveUp();
+        return;
+      }
+      entry.worker.onerror = () => { clearTimeout(timer); giveUp(); };
+      entry.worker.onmessage = ({ data }) => {
+        if (data.pronto) { clearTimeout(timer); resolve(true); return; }
+        const pending = entry.waiting.get(data.id);
+        entry.waiting.delete(data.id);
+        if (data.falhou) pending?.reject();
+        else pending?.resolve(data.result);
+      };
+    });
+    return entry.ready;
+  }
+  for (const type of ["pointerdown", "focusin"]) {
+    document.addEventListener(type, () => { if (API_URL) loadChecker(); }, { once: true, passive: true });
+  }
+
+  function uncheckedError() {
+    const error = new Error("unchecked");
+    error.unchecked = true;
+    return error;
+  }
+  async function checkHere(message) {
+    if (!(await loadChecker())) throw uncheckedError();
+    const entry = checker;
+    const id = ++entry.seq;
+    let timer;
+    try {
+      return await new Promise((resolve, reject) => {
+        entry.waiting.set(id, { resolve, reject });
+        timer = setTimeout(reject, CHECK_TIMEOUT);
+        entry.worker.postMessage({ id, ...message });
+      });
+    } catch {
+      entry.waiting.delete(id);
+      throw uncheckedError();
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  /* A saída crua (`bruto`) morre aqui: quem chama só recebe `result`. */
+  async function askGemini(path, payload, signal) {
+    const here = await loadChecker();
+    const data = await postJson(path, here ? { ...payload, conferencia: "navegador" } : payload, signal);
+    if (data.bruto === undefined) return data;
+    const result = await checkHere({ bruto: data.bruto, input: payload.input, question: payload.question });
+    return { ok: true, provider: data.provider, model: data.model, result };
   }
 
   /*
@@ -737,7 +812,7 @@
       if (!value && !head?.texto_literal) return "";
       return `
         <li class="fact ${value ? "" : "is-literal"}">
-          <p class="fact-label">${escapeHtml(label)}${value ? "" : ` <span class="tag">frase do edital, sem resumo</span>`}</p>
+          <p class="fact-label">${escapeHtml(label)}${value ? "" : ` <span class="tag">${head.quadro ? "quadro do edital, na ordem do texto" : "frase do edital, sem resumo"}</span>`}</p>
           ${value ? `<p class="fact-value">${escapeHtml(value)}</p>` : ""}
           ${sourceBlock(head?.fonte_trecho, { kind, value })}
         </li>`;
@@ -1323,9 +1398,9 @@
         button,
         token,
         title: "Perguntando ao Gemini…",
-        stages: ["Enviando pergunta e documento", "Gemini lendo o texto", "Servidor conferindo a frase citada"],
+        stages: ["Enviando pergunta e documento", "Gemini lendo o texto", "Conferindo a frase citada"],
         run: (controller) =>
-          postJson("/api/ask", { input, question, sourceUrl }, controller.signal),
+          askGemini("/api/ask", { input, question, sourceUrl }, controller.signal),
       });
       answeredLive.set(cacheKey, payload);
       const seconds = ((performance.now() - started) / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 1 });
@@ -1472,9 +1547,9 @@
         button,
         token,
         title: "Gemini lendo o edital…",
-        stages: ["Enviando o texto", "Gemini lendo o edital", "Servidor conferindo cada frase citada"],
+        stages: ["Enviando o texto", "Gemini lendo o edital", "Conferindo cada frase citada"],
         run: (controller) =>
-          postJson(
+          askGemini(
             "/api/analyze",
             { input, sourceUrl: pairedSourceUrl, profile },
             controller.signal
