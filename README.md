@@ -16,7 +16,7 @@ The app is in Portuguese because its users are Brazilian exam candidates. Englis
 
 1. Tap **Testar com um exemplo**. A prepared, labelled analysis opens at once. Every fact sits next to the sentence that supports it, highlighted.
 2. Tap a suggested question. This one is a **live Gemini call**.
-3. Tap **Ver no texto** to see that sentence inside the full text.
+3. Tap **Ver no texto** to see that sentence in the prepared example text. **Conferir na fonte oficial** opens the [official GMI opening notice (PDF)](https://1394.sousandrade.org.br/publicacoes/1/arquivo); the fee is on page 2, item 6.
 4. Ask about the uniform colour. The text does not say, and neither does the app.
 5. Paste another notice and tap **Analisar com Gemini**.
 

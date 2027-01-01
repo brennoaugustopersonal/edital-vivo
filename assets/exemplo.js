@@ -96,6 +96,7 @@
     },
   };
 
-  root.EDITAL_VIVO_EXEMPLO = { text, analysis, answers };
+  const sourceUrl = "https://1394.sousandrade.org.br/publicacoes/1/arquivo";
+  root.EDITAL_VIVO_EXEMPLO = { text, analysis, answers, sourceUrl };
   if (typeof module !== "undefined" && module.exports) module.exports = root.EDITAL_VIVO_EXEMPLO;
 })(typeof window !== "undefined" ? window : globalThis);

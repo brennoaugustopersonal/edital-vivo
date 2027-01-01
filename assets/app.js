@@ -1228,7 +1228,7 @@
     stashUnanalyzedDraft();
     noticeInput.value = EXAMPLE_TEXT;
     state.pendingSourceUrl = null;
-    setDoc({ kind: "example", text: EXAMPLE_TEXT, sourceUrl: null });
+    setDoc({ kind: "example", text: EXAMPLE_TEXT, sourceUrl: EXAMPLE.sourceUrl });
     updateCounters();
     /* Resposta de outro documento não fica sob o indicador do exemplo. */
     clearStaleBoxes({ restore: false });
@@ -1505,7 +1505,7 @@
     }
 
     const previousDoc = { ...state.doc };
-    const pairedSourceUrl = state.pendingSourceUrl;
+    const pairedSourceUrl = kind === "example" ? EXAMPLE.sourceUrl : state.pendingSourceUrl;
     state.pendingSourceUrl = null;
     const captured = capturedDoc(kind, null, input);
     setDoc({
@@ -1586,7 +1586,7 @@
         return;
       }
       if (kind === "example") {
-        setDoc({ kind, text: input, sourceUrl: null });
+        setDoc({ kind, text: input, sourceUrl: pairedSourceUrl });
         showPreparedAnalysis();
         resultBox.insertAdjacentHTML("afterbegin",
           `<p class="fallback-note"><strong>A chamada ao vivo falhou.</strong> ${escapeHtml(friendlyError(error))} Abaixo está o resultado preparado.</p>`);
